@@ -560,3 +560,69 @@ html[data-role="owner"] :is([data-act="new"],[data-act="edit"],[data-act="pp"],[
 .irow .iq{display:none}@media(max-width:720px){.irow .iq{display:block;color:var(--mute);font-size:14px}}
 .msub{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 @media(max-width:720px){#modal .mf .btn,#modal .acts .btn{white-space:nowrap;min-width:0}}
+
+/* ===== Оплата: строка в карточке, статусы ===== */
+.lc .meta.pay{color:var(--ink);font-size:13px}
+.lc .meta.pay svg{color:var(--mute)}
+.lc .meta>span{min-width:0}
+.pst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.pst>div{background:var(--card2);border-radius:var(--rs);padding:10px 12px;display:grid;gap:2px;min-width:0}
+.pst span{font-size:12px;color:var(--mute)}
+.pst b{font-size:14px;font-weight:600;white-space:nowrap}
+.pst small{font-size:12px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;margin-bottom:6px}
+.prow select{height:46px;border-radius:var(--rs);border:1px solid var(--line);background:var(--inp);padding:0 10px;font-size:15px;color:var(--ink);width:100%;min-width:0}
+.li .tx{min-width:0}
+.li .tx span{overflow-wrap:break-word}
+.hr .val{white-space:nowrap}
+
+/* ===== Период: один выбор ===== */
+.psel{display:none}
+@media(max-width:720px){
+  .pbar.pper{display:grid;gap:8px}
+  .pbar.pper>.chips,.pbar.pper>.selc,.pbar.pper>.dr{display:none}
+  .pbar.pper.cu>.dr{display:grid}
+  .psel{display:flex;align-items:center;gap:10px;position:relative;height:50px;padding:0 14px;border:1px solid var(--edge);border-radius:var(--rs);background:var(--card);box-shadow:var(--shadow);color:var(--mute);width:100%}
+  .psel select{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px;cursor:pointer}
+  .psel .pv{flex:1;min-width:0;color:var(--ink);font-size:15px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .psel::after{content:'';width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-3px);flex:none}
+  .dsk{display:none!important}
+  .pa:not(:has(>.btn:not(.tshow):not(.dsk))) .tshow{width:auto;padding:0 16px}
+  .pa:not(:has(>.btn:not(.tshow):not(.dsk))) .tshow span{display:inline}
+  .wk{margin-top:0}
+  /* Полоски «Как платят», «Откуда клиенты», «Куда ушли деньги»: название и сумма сверху, полоса снизу */
+  .hb{gap:16px}
+  .hr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n val" "trk trk";gap:7px 14px;align-items:start}
+  .hr .n{grid-area:n;font-size:14px;padding-top:1px}
+  .hr .val{grid-area:val;font-size:14.5px}
+  .hr .trk{grid-area:trk;height:8px}
+  .hr .val small{margin-top:1px}
+  .pst{gap:6px}
+  .pst>div{padding:9px 10px}
+  .pst b{font-size:13.5px}
+  .pst small{font-size:11.5px}
+  .card{padding:18px}
+  .prow{grid-template-columns:minmax(0,1fr) 110px}
+}
+@media(max-width:720px){
+  .kpi .s .sep{display:block;height:0;overflow:hidden}
+  .kpi.hero .s .sep,.kpi.span .s .sep{display:inline;height:auto}
+  .pst{grid-template-columns:minmax(0,1fr);gap:0;background:var(--card2);border-radius:var(--rs);padding:4px 12px}
+  .pst>div{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l b" "l s";gap:0 10px;background:none;padding:9px 0;border-bottom:1px solid var(--line);border-radius:0}
+  .pst>div:last-child{border-bottom:0}
+  .pst span{grid-area:l;align-self:center;font-size:13.5px;color:var(--ink)}
+  .pst b{grid-area:b;text-align:right}
+  .pst small{grid-area:s;text-align:right}
+}
+.lc .meta.pay,.lc .meta.warn-t{flex-wrap:nowrap;align-items:flex-start}
+.lc .meta.pay svg,.lc .meta.warn-t svg{flex:none;margin-top:2px}
+.lc .meta.pay>span,.lc .meta.warn-t>span{flex:1;line-height:1.4}
+.pmode .seg{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:720px){.pmode .seg{grid-template-columns:minmax(0,1fr)}.pmode .seg .chip{justify-content:flex-start;padding:0 16px}}
+.li.jr{display:grid;grid-template-columns:40px minmax(0,1fr) auto;grid-template-areas:"i t a" "i s d";gap:3px 12px;align-items:start}
+.li.jr .ico{grid-area:i;align-self:center}
+.li.jr .jt{grid-area:t;font-weight:550;font-size:14px;line-height:1.35;min-width:0}
+.li.jr .am{grid-area:a}
+.li.jr .js{grid-area:s;font-size:12.5px;color:var(--mute);line-height:1.4;min-width:0}
+.li.jr .ib{grid-area:d;justify-self:end;align-self:end}
+@media(max-width:720px){.li.jr{grid-template-columns:36px minmax(0,1fr) auto}}

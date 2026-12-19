@@ -700,3 +700,11 @@ a[href^="tel:"],.lc .meta.tel{white-space:nowrap}
   .li.jr{grid-template-areas:"i t a" "i s s" "i . d"}
   .li.jr .ico{align-self:start;margin-top:2px}
 }
+/* Доставка по Алматы */
+.dvc .dva{display:flex;gap:8px;align-items:flex-start;font-size:16px;line-height:1.35;margin:2px 0 2px}
+.dvc .dva .i{flex:none;margin-top:2px;color:var(--acc-t)}
+.dvc .meta a{color:inherit;text-decoration:none}
+.dvc .la .btn.wide{flex:1;justify-content:center;height:44px}
+.lc .meta.dvm{font-weight:550}
+.seg.who{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:720px){.seg.who{grid-template-columns:repeat(3,minmax(0,1fr))}.seg.who .chip{padding:0 4px}}

@@ -626,3 +626,48 @@ html[data-role="owner"] :is([data-act="new"],[data-act="edit"],[data-act="pp"],[
 .li.jr .js{grid-area:s;font-size:12.5px;color:var(--mute);line-height:1.4;min-width:0}
 .li.jr .ib{grid-area:d;justify-self:end;align-self:end}
 @media(max-width:720px){.li.jr{grid-template-columns:36px minmax(0,1fr) auto}}
+
+/* Фото накладной */
+.invup{position:relative;display:grid;place-items:center;min-height:132px;border:1.5px dashed var(--line);border-radius:var(--rs);background:var(--card2);cursor:pointer;overflow:hidden;color:var(--ink);transition:border-color .15s,background .15s}
+.invup:hover,.invup:focus-visible{border-color:var(--acc);outline:none}
+.invup.need{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 6%,var(--card2))}
+.invup input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.invup .iu-e{display:grid;justify-items:center;gap:4px;padding:16px;text-align:center;pointer-events:none}
+.invup .iu-e .i{color:var(--acc-t);margin-bottom:2px}
+.invup .iu-e b{font-size:15px;font-weight:600}
+.invup .iu-e small{font-size:12.5px;color:var(--mute)}
+.invup.has{border-style:solid;min-height:0;place-items:stretch}
+.invup .iu-p{display:block;width:100%;max-height:240px;object-fit:contain;background:#111;pointer-events:none}
+.invup .iu-p[hidden],.invup .iu-x[hidden],.invup .iu-e[hidden]{display:none}
+.invup .iu-x{position:absolute;right:8px;bottom:8px;background:rgba(17,24,39,.82);color:#fff;font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:999px;pointer-events:none}
+.ico.thumb{padding:0;border:0;box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;overflow:hidden;background:var(--card2);color:var(--acc-t)}
+.ico.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.li.jr .js a{color:var(--acc-t);text-decoration:none;font-weight:550}
+.li.jr .js em{font-style:normal}
+.invbig{display:block;border-radius:var(--rs);overflow:hidden;background:#111;margin-top:6px}
+.invbig img{display:block;width:100%;max-height:62vh;object-fit:contain}
+.invdemo{background:#fff;color:#1F2937;border:1px solid var(--line);border-radius:var(--rs);padding:18px;font-size:13px;display:grid;gap:8px;margin-top:6px;box-shadow:0 1px 0 rgba(0,0,0,.03)}
+.invdemo .ih{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #E5E7EB;padding-bottom:8px}
+.invdemo .ih b{font-size:14px;letter-spacing:.02em}
+.invdemo .ih span{color:#6B7280}
+.invdemo .ir{display:flex;justify-content:space-between;gap:12px}
+.invdemo .ir span{color:#6B7280}
+.invdemo .ir b{text-align:right;font-weight:600}
+.invdemo table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.invdemo th{color:#6B7280;font-weight:500;text-align:left;border-bottom:1px solid #E5E7EB;padding:6px 4px}
+.invdemo td{padding:7px 4px;border-bottom:1px solid #F3F4F6}
+.invdemo th:not(:first-child),.invdemo td:not(:first-child){text-align:right;white-space:nowrap}
+.invdemo .it2{text-align:right;font-size:14px}
+.invdemo .sg{display:flex;justify-content:space-between;gap:10px;color:#6B7280;font-size:12px;margin-top:6px;flex-wrap:wrap}
+.invdemo small{color:#9CA3AF;font-size:11.5px;text-align:center}
+
+/* Предоплаты и остатки */
+.pbx{display:grid;gap:0}
+.pbx .pr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l v" "l n";gap:2px 14px;align-items:center;padding:11px 0;border-top:1px solid var(--line2,var(--line))}
+.pbx .pr:first-child{border-top:0;padding-top:2px}
+.pbx .pr>span{grid-area:l;font-size:14px;font-weight:550;line-height:1.35;min-width:0}
+.pbx .pr>span small{display:block;font-size:12.5px;font-weight:400;color:var(--mute);margin-top:2px}
+.pbx .pr>b{grid-area:n;justify-self:end;font-size:12.5px;font-weight:500;color:var(--mute);white-space:nowrap}
+.pbx .pr>em{grid-area:v;justify-self:end;font-style:normal;font-size:15px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pbx .pr.tot{margin-top:6px;background:var(--card2);border:0;border-radius:var(--rs);padding:12px 14px}
+.pbx .pr.tot.warn>em{color:var(--warn-t,var(--warn))}

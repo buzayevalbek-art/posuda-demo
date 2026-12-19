@@ -67,6 +67,7 @@ const I = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
   note: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
@@ -123,7 +124,7 @@ const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups
 const COLS = ['products', 'orders', 'purchases', 'expenses', 'adjust', 'history', 'months', 'access', 'requests'];
 const D = Object.fromEntries(COLS.map(c => [c, {}]));
 D.settings = null;
-let db = null, U = null, VER = 0;
+let db = null, U = null, VER = 0, AS = null;
 const ME = { id: null, owner: false, name: '' };
 const got = new Set();               // какие коллекции уже пришли с сервера
 const M = {};
@@ -166,6 +167,20 @@ const sday = o => o.sd || o.cd || o.day;
 const owe = o => { const P = pinfo(o); return P.mode !== 'full' && !o.pp && !o.paid ? Math.max(0, P.rest) : 0; };
 /* Статус оплаты: оплачено 100%, предоплата, при получении, рассрочка */
 const payS = o => { const P = pinfo(o), w = owe(o); return P.m === 'Рассрочка' ? 'Рассрочка' : P.mode === 'full' ? 'Оплачено 100%' : w ? (P.mode === 'pre' ? 'Предоплата' : 'При получении') : 'Оплачено'; };
+/* Деньги от клиентов: кто оплатил 100%, кто внёс предоплату, кто платит при получении и сколько ещё получить */
+const payBox = a => {
+  const g = { full: [], inst: [], pre: [], cod: [] }; a.forEach(o => { const P = pinfo(o); g[P.m === 'Рассрочка' ? 'inst' : P.mode].push(o); });
+  const S_ = l => sum(l.map(o => o.sum || 0)), W = a.filter(o => owe(o) > 0), ow = sum(W.map(owe)), cl = n => `${n} ${plw(n, 'клиент', 'клиента', 'клиентов')}`;
+  const preIn = sum(g.pre.map(o => pinfo(o).pre)), preW = g.pre.filter(o => owe(o) > 0), codW = g.cod.filter(o => owe(o) > 0);
+  const row = (l, n, v, sub, c = '') => `<div class="pr ${c}"><span>${l}<small>${sub}</small></span><b>${n}</b><em>${v}</em></div>`;
+  return `<div class="pbx">
+    ${row('Оплатили 100% сразу', cl(g.full.length), tg(S_(g.full)), 'деньги уже у нас')}
+    ${g.inst.length ? row('Рассрочка', cl(g.inst.length), tg(S_(g.inst)), 'банк перечисляет всю сумму') : ''}
+    ${row('Внесли предоплату', cl(g.pre.length), tg(preIn), `внесено из ${tg(S_(g.pre))}${preW.length ? ` · ${preW.length} ещё доплатят ${tg(sum(preW.map(owe)))}` : ''}`)}
+    ${row('Ещё не оплатили', cl(codW.length), tg(sum(codW.map(owe))), 'оплатят всё при получении')}
+    ${row('Остаток к получению', cl(W.length), tg(ow), 'доплата при получении всех заказов', ow ? 'tot warn' : 'tot')}
+  </div>`;
+};
 const payStat = a => { const g = { full: { n: 0, v: 0 }, pre: { n: 0, v: 0 }, cod: { n: 0, v: 0 } }; a.forEach(o => { const x = g[pinfo(o).mode]; x.n++; x.v += o.sum || 0; });
   return `<div class="pst">${PMODE.map(([k, l]) => `<div><span>${l}</span><b>${g[k].n} ${plw(g[k].n, 'продажа', 'продажи', 'продаж')}</b><small>${tg(g[k].v)}</small></div>`).join('')}</div>`; };
 const SALES = (a, b) => memo(`sl${a}${b}`, () => ORD().filter(o => isSale(o) && sday(o) >= a && sday(o) <= b).sort((x, y) => (sday(y) + (y.shT || y.t || '')) > (sday(x) + (x.shT || x.t || '')) ? 1 : -1));
@@ -399,11 +414,11 @@ const VIEWS = {
       <div class="card"><div class="ch"><div><h3>Куда ушли деньги</h3><div class="sub">Все расходы: ${tg(T.exp)}</div></div><a class="lnk" href="#money">Финансы ${ic('arrow', 14)}</a></div>
         ${hbars(ex, ex[0]?.v)}
         <div class="li" style="margin-top:8px"><div class="tx"><b>Чистая прибыль</b><span>выручка ${tg(T.rev)} минус все расходы</span></div><div class="am ${T.net >= 0 ? 'good-t' : 'bad-t'}">${tg(T.net)}</div></div></div>
-      <div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Банк или способ и сколько оплачено сразу</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
-        ${hbars(pays, pays[0]?.v)}${payStat(SL)}
-        <div class="li" style="margin-top:8px"><div class="tx"><b>Ждём доплату</b><span>клиенты оплатят при получении</span></div><div class="am ${ow ? 'warn-t' : ''}">${tg(ow)}</div></div></div>
-      <div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
-        ${best.map(b => `<div class="li"><span class="av">${ini(b.m)}</span><div class="tx"><b>${esc(fn(b.m))}</b><span>${b.ord} ${plw(b.ord, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(b.cm)}</span></div><div class="am">${tg(b.rev)}<small>продано</small></div></div>`).join('') || '<p class="sub">Добавьте менеджеров в настройках</p>'}</div>
+      <div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
+        ${hbars(pays, pays[0]?.v)}</div>
+      <div class="card"><div class="ch"><div><h3>Предоплаты и остатки</h3><div class="sub">${P.ll} · ${SL.length} ${plw(SL.length, 'клиент', 'клиента', 'клиентов')}</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>${payBox(SL)}</div>
+      ${MGR().length < 2 ? '' : `<div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
+        ${best.map(b => `<div class="li"><span class="av">${ini(b.m)}</span><div class="tx"><b>${esc(fn(b.m))}</b><span>${b.ord} ${plw(b.ord, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(b.cm)}</span></div><div class="am">${tg(b.rev)}<small>продано</small></div></div>`).join('')}</div>`}
     </div>
     <div class="grid g11">
       <div class="card"><div class="ch"><div><h3>По дням</h3><div class="sub">${P.one ? `7 дней до ${dL(P.b)}` : P.ll} · сколько заработали каждый день</div></div><a class="lnk" href="#money">Подробно ${ic('arrow', 14)}</a></div>
@@ -452,9 +467,10 @@ const VIEWS = {
       kpi('Ждём доплату', ow, 'tg', wait.length ? `${wait.length} ${plw(wait.length, 'клиент оплатит', 'клиента оплатят', 'клиентов оплатят')} при получении` : 'долгов нет'),
       perChips()) + `
     <div class="grid g3">
-      <div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Банк или способ и сколько оплачено сразу</div></div></div>${hbars(pays, pays[0]?.v)}${payStat(all)}</div>
+      <div class="card"><div class="ch"><div><h3>Предоплаты и остатки</h3><div class="sub">${P.ll} · ${n} ${plw(n, 'клиент', 'клиента', 'клиентов')}</div></div></div>${payBox(all)}</div>
+      <div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div></div>${hbars(pays, pays[0]?.v)}</div>
       <div class="card"><div class="ch"><div><h3>Откуда клиенты</h3><div class="sub">Что указал менеджер в карточке</div></div></div>${hbars(srcs, srcs[0]?.v)}</div>
-      <div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div></div>${mg.map(x => `<div class="li"><span class="av">${ini(x.m)}</span><div class="tx"><b>${esc(fn(x.m))}</b><span>${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(x.v * cmr(x.m.id))}</span></div><div class="am">${tg(x.v)}</div></div>`).join('') || '<p class="sub">Добавьте менеджеров в настройках</p>'}</div>
+      ${mg.length < 2 ? '' : `<div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div></div>${mg.map(x => `<div class="li"><span class="av">${ini(x.m)}</span><div class="tx"><b>${esc(fn(x.m))}</b><span>${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(x.v * cmr(x.m.id))}</span></div><div class="am">${tg(x.v)}</div></div>`).join('')}</div>`}
     </div>
     <div class="tools"><div class="chips">${[['all', 'Все'], ['full', 'Оплачено 100%'], ['pre', 'Предоплата'], ['cod', 'При получении'], ['inst', 'Рассрочка'], ['wait', 'Ждём доплату']].map(([k, l]) => chip(S.pf === k, 'pf', k, l)).join('')}</div><div class="sp"></div>
       <label class="inp s">${ic('search', 16)}<input id="oq" value="${esc(S.oq)}" placeholder="Имя, телефон, город" autocomplete="off" aria-label="Поиск клиента"></label></div>
@@ -485,7 +501,7 @@ const VIEWS = {
     const exD = {}; ex.forEach(e => exD[e.d] = (exD[e.d] || 0) + (e.v || 0));
     const docQ = {}, docV = {}; pu.forEach(p => { docQ[p.it] = (docQ[p.it] || 0) + (p.q || 0); docV[p.it] = (docV[p.it] || 0) + pv(p); });
     const byP = Object.entries(T.inq).filter(([, q]) => q > 0).map(([i, q]) => ({ p: prod(i), q, v: (docV[i] || 0) + (q - (docQ[i] || 0)) * (prod(i).b || 0) })).sort((a, b) => b.v - a.v);
-    const jr = [...pu.map(p => ({ d: p.d, t: p.t, ic: 'cart', c: 'info', b: `${prod(p.it).n} × ${p.q}`, s: `${tg(Math.round(pv(p) / (p.q || 1)))} за шт${p.sup && p.sup !== '—' ? ' · ' + p.sup : ''}`, by: p.who, v: pv(p), k: p._k, del: 'delpu' })),
+    const jr = [...pu.map(p => ({ d: p.d, t: p.t, ic: 'cart', c: 'info', b: `${prod(p.it).n} × ${p.q}`, s: `${tg(Math.round(pv(p) / (p.q || 1)))} за шт${p.sup && p.sup !== '—' ? ' · ' + p.sup : ''}`, by: p.who, v: pv(p), k: p._k, del: 'delpu', inv: p.inv ? (invUrl(p) || 'demo') : 'none' })),
       ...ex.map(e => ({ d: e.d, t: e.t, ic: 'wallet', c: 'warn', b: e.n || 'Мелкий расход', s: 'мелкий расход', by: e.by, v: e.v, k: e._k, del: 'delexp' }))].sort((a, b) => (b.d + (b.t || '')) > (a.d + (a.t || '')) ? 1 : -1);
     const lim = S.allMv ? jr.length : 12, t = TODAY();
     const kp = kpi('Закуп товара', -puV, 'big', `${num(puQ)}\u00a0шт товара`) + kpi('Мелкие расходы', -exV, 'big', `${ex.length} ${plw(ex.length, 'покупка', 'покупки', 'покупок')}`) + kpi('Все расходы склада', -all, 'big', P.ll, 'hero');
@@ -498,7 +514,7 @@ const VIEWS = {
     ${wh ? `${wact}<div class="grid k5 wk">${kp}</div>` : ''}
     <div class="grid${wh ? '' : ' g11'}">
       <div class="card"><div class="ch"><div><h3>Журнал закупа</h3><div class="sub">${P.ll} · ${jr.length} ${plw(jr.length, 'запись', 'записи', 'записей')}</div></div></div>
-        ${jr.slice(0, lim).map(x => `<div class="li jr"><div class="ico ${x.c}">${ic(x.ic, 18)}</div><b class="jt">${esc(x.b)}</b><div class="am bad-t">${tg(-x.v)}</div><span class="js">${dS(x.d)} ${x.t || ''} · ${esc(x.s)}${x.by ? ' · ' + esc(fn(who(x.by))) : ''}</span>${wh && x.d === t ? `<button class="ib sm" data-act="${x.del}" data-arg="${x.k}" aria-label="Удалить запись">${ic('trash', 15)}</button>` : ''}</div>`).join('') || `<p class="sub">${wh ? 'Записей пока нет — нажмите «Закуп товара» или «Мелкий расход».' : 'За период склад ничего не записывал.'}</p>`}
+        ${jr.slice(0, lim).map(x => `<div class="li jr">${x.inv && x.inv !== 'none' ? `<button class="ico thumb" data-act="inv" data-arg="${x.k}" aria-label="Открыть накладную">${x.inv === 'demo' ? ic('note', 18) : `<img src="${esc(x.inv)}" alt="">`}</button>` : `<div class="ico ${x.c}">${ic(x.ic, 18)}</div>`}<b class="jt">${esc(x.b)}</b><div class="am bad-t">${tg(-x.v)}</div><span class="js">${dS(x.d)} ${x.t || ''} · ${esc(x.s)}${x.by ? ' · ' + esc(fn(who(x.by))) : ''}${x.inv === 'none' ? ' · <em class="warn-t">без накладной</em>' : x.inv ? ` · <a href="#" data-act="inv" data-arg="${x.k}">накладная</a>` : ''}</span>${wh && x.d === t ? `<button class="ib sm" data-act="${x.del}" data-arg="${x.k}" aria-label="Удалить запись">${ic('trash', 15)}</button>` : ''}</div>`).join('') || `<p class="sub">${wh ? 'Записей пока нет — нажмите «Закуп товара» или «Мелкий расход».' : 'За период склад ничего не записывал.'}</p>`}
         ${jr.length > 12 ? `<button class="mini" data-act="allmv" style="margin-top:10px">${S.allMv ? 'Свернуть' : `Показать все ${jr.length}`}</button>` : ''}</div>
       ${wh ? '' : `<div class="card"><div class="ch"><div><h3>Что закупали</h3><div class="sub">${P.ll} · ${num(puQ)} шт на ${big(puV)}</div></div></div>
         ${byP.slice(0, 10).map(x => `<div class="li cl" data-act="prod" data-arg="${x.p.id}">${pi(x.p)}<div class="tx"><b>${esc(x.p.n)}</b><span>${num(x.q)} шт · в среднем ${tg(x.v / x.q)} за шт</span></div><div class="am">${tg(-x.v)}</div></div>`).join('') || empty('За период товар не закупали', 'Закупы склада появятся здесь', 'cart')}</div>`}
@@ -863,6 +879,7 @@ async function boot() {
   for (let i = 0; i < 50 && !(window.claude && window.claude.use); i++) await sleep(100);
   if (!(window.claude && window.claude.use)) { S.load = 'deny'; render(); return; }
   [db, U] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+  window.claude.use('assets').then(a => { AS = a; }, () => {});
   if (U) { const me = await U.me(); ME.id = me.id; ME.owner = me.isOwner; ME.name = me.name || ''; }
   if (!ME.owner) S.as = '';
   if (!db) { S.load = 'deny'; render(); return; }
@@ -992,17 +1009,20 @@ function orderForm(o) {
 function incForm(k) {
   const P = PR(); if (!P.length) return toast('Сначала владелец добавляет товары в настройках');
   const p0 = prod(k || P[0].id), sups = SET().sups.length ? SET().sups : ['—'];
-  form('Закуп товара', 'Что купили у поставщика, сколько штук и на какую сумму. Цена за штуку посчитается сама. Запись сразу увидит владелец.', [
+  form('Закуп товара', 'Что купили у поставщика, сколько штук и на какую сумму, и фото накладной. Цена за штуку посчитается сама. Запись сразу увидит владелец.', [
     { k: 'it', l: 'Товар', t: 'select', o: P.map(p => [p.id, p.n]), v: p0.id, w: 1 },
     { k: 'q', l: 'Количество, шт', t: 'number', v: 10, req: 1, min: 1 },
     { k: 'v', l: 'Сумма закупа, ₸', t: 'number', v: 10 * (p0.b || 0), req: 1, min: 1, h2: 'Сколько заплатили за всё' },
     { k: 'sup', l: 'Поставщик', t: 'select', o: sups, w: 1 },
+    { t: 'html', h: `<div class="fl full"><span>Фото накладной</span><label class="invup" tabindex="0"><input type="file" accept="image/*" capture="environment" id="invf" aria-label="Фото накладной"><span class="iu-e">${ic('camera', 22)}<b>Сфотографировать накладную</b><small>или выбрать фото из галереи</small></span><img class="iu-p" alt="Фото накладной" hidden><span class="iu-x" hidden>Переснять</span></label><small>Обязательно: фото хранится в системе, владелец видит его рядом с закупом</small></div>` },
     { t: 'calc' }
-  ], async d => {
+  ], async (d, frm) => {
     const p = prod(d.it), q = Math.max(1, Math.round(+d.q || 1)), v = Math.round(+d.v || 0);
     if (!v) { toast(`${ic('alert', 16)}Укажите сумму закупа`); return false; }
+    if (!frm._inv) { toast(`${ic('camera', 16)}Сфотографируйте накладную`); $('.invup', frm).classList.add('need'); return false; }
+    const inv = await saveInv(frm._inv); if (!inv) return false;
     const b = Math.round(v / q), by = R().id || WHS()[0]?.id || null;
-    if (!await put('purchases/' + uid('pu'), { d: TODAY(), t: hm(), it: p.id, q, b, v, who: by, sup: d.sup })) return false;
+    if (!await put('purchases/' + uid('pu'), { d: TODAY(), t: hm(), it: p.id, q, b, v, who: by, sup: d.sup, inv })) return false;
     await put('products/' + p.id, { st: (D.products[p.id]?.st || 0) + q, b }, 'update');
     toast(`${ic('check', 16)}Закуп записан: «${esc(p.n)}» × ${q} на ${tg(v)}`);
   }, frm => {
@@ -1011,8 +1031,40 @@ function incForm(k) {
     const auto = () => { if (!touched) g('v').value = (+g('q').value || 0) * (prod(g('it').value).b || 0); calc(); };
     g('it').addEventListener('change', auto); g('q').addEventListener('input', auto);
     g('v').addEventListener('input', () => { touched = true; calc(); });
+    const fi = $('#invf', frm), box = $('.invup', frm);
+    fi.addEventListener('change', () => { const f = fi.files && fi.files[0]; if (!f) return; frm._inv = f; const im = $('.iu-p', frm); im.src = URL.createObjectURL(f); im.hidden = false; $('.iu-x', frm).hidden = false; $('.iu-e', frm).hidden = true; box.classList.remove('need'); box.classList.add('has'); });
+    box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } });
     calc();
   });
+}
+/* Фото: сжимаем до разумного размера и сохраняем. В демо и в инструкции — только в браузере */
+async function shrink(file, max) {
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+async function saveInv(file) {
+  let c; try { c = await shrink(file, G() || TV.on || !AS ? 1100 : 1800); } catch { toast(`${ic('alert', 16)}Не получилось открыть фото — сфотографируйте ещё раз`); return null; }
+  if (G() || TV.on || !AS) return { url: c.toDataURL('image/jpeg', 0.72) };
+  toast(`${ic('camera', 16)}Загружаем фото накладной…`, 20000);
+  try {
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+    const a = await AS.upload(new File([blob], `nakladnaya-${TODAY()}.jpg`, { type: 'image/jpeg' }));
+    return { id: a.id, url: a.url };
+  } catch (e) { toast(`${ic('alert', 16)}${e && e.message ? esc(e.message) : 'Фото не загрузилось — проверьте интернет и попробуйте ещё раз'}`); return null; }
+}
+const invUrl = x => x && x.inv ? (x.inv.url || (x.inv.id ? '/_blob/' + x.inv.id : '')) : '';
+/* Накладная целиком. Для демо-записей рисуем пример накладной */
+function invModal(k) {
+  const x = D.purchases[k]; if (!x) return;
+  const p = prod(x.it), u = invUrl(x), v = pv(x);
+  const demo = x.inv && x.inv.demo && !u;
+  const pic = u ? `<a href="${esc(u)}" target="_blank" rel="noopener" class="invbig"><img src="${esc(u)}" alt="Фото накладной"></a>`
+    : demo ? `<div class="invdemo"><div class="ih"><b>НАКЛАДНАЯ № ${esc(String(k).replace(/\D/g, '').slice(-4) || '0001')}</b><span>${dL(x.d)}</span></div><div class="ir"><span>Поставщик</span><b>${esc(x.sup || '—')}</b></div><div class="ir"><span>Получатель</span><b>Склад · ${esc(fn(who(x.who)))}</b></div><table><tr><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr><tr><td>${esc(p.n)}</td><td>${x.q}</td><td>${num(v / (x.q || 1))}</td><td>${num(v)}</td></tr></table><div class="it2">Итого: <b>${tg(v)}</b></div><div class="sg"><span>Отпустил ______</span><span>Принял ______</span></div><small>Пример накладной в демо-данных</small></div>`
+    : `<div class="hint">${ic('alert', 16)}<span>К этому закупу фото накладной не прикрепили.</span></div>`;
+  sheet('Накладная', `${esc(p.n)} × ${x.q} · ${tg(v)}`, `${pic}<div class="facts" style="margin-top:14px"><div>Дата<b>${dS(x.d)}, ${x.t || ''}</b></div><div>Поставщик<b>${esc(x.sup || '—')}</b></div><div>Цена за штуку<b>${tg(v / (x.q || 1))}</b></div><div>Записал<b>${esc(fn(who(x.who)))}</b></div></div>${u ? `<a class="btn ghost" style="margin-top:14px;justify-content:center" href="${esc(u)}" target="_blank" rel="noopener">${ic('eye', 16)}Открыть фото целиком</a>` : ''}`);
 }
 /* Склад: мелкие расходы — скотч, коробки, инструменты */
 const WPICK = ['Скотч', 'Коробки', 'Стрейч-плёнка', 'Пакеты', 'Инструменты', 'Маркеры'];
@@ -1071,7 +1123,7 @@ function prodModal(k, re) {
   SH = () => prodModal(k, true);
   sheet(p.n, `${esc(p.art || '')}${p.pcs ? ` · ${p.pcs} ${plw(p.pcs, 'предмет', 'предмета', 'предметов')} в наборе` : ''}`,
     `<div class="facts"><div>Цена продажи<b>${tg(p.p)}</b></div>${isO() ? `<div>Закуп<b>${tg(p.b)}</b></div><div>Маржа с набора<b>${tg(p.p - p.b)}</b></div>` : ''}<div>Продано за 7 дней<b>${num(T7.it[p.id] || 0)} шт</b></div><div>Продано за 30 дней<b>${num(T30.it[p.id] || 0)} шт</b></div><div>Закуплено за 30 дней<b>${num(T30.inq[p.id] || 0)} шт</b></div></div>
-    <h4 style="margin:18px 0 4px">Последние закупы</h4>${pus.map(x => `<div class="li"><div class="ico info">${ic('cart', 18)}</div><div class="tx"><b>${x.q} шт на ${tg(pv(x))}</b><span>${dS(x.d)} ${x.t || ''}${x.sup && x.sup !== '—' ? ' · ' + esc(x.sup) : ''}${x.who ? ' · ' + esc(fn(who(x.who))) : ''}</span></div><div class="am">${tg(Math.round(pv(x) / (x.q || 1)))}<small>за шт</small></div></div>`).join('') || '<p class="sub">Закупов пока не было</p>'}`, re);
+    <h4 style="margin:18px 0 4px">Последние закупы</h4>${pus.map(x => `<div class="li${x.inv ? ' cl' : ''}"${x.inv ? ` data-act="inv" data-arg="${x._k}"` : ''}><div class="ico info">${ic(x.inv ? 'note' : 'cart', 18)}</div><div class="tx"><b>${x.q}\u00a0шт на ${tg(pv(x))}</b><span>${dS(x.d)} ${x.t || ''}${x.sup && x.sup !== '—' ? ' · ' + esc(x.sup) : ''}${x.who ? ' · ' + esc(fn(who(x.who))) : ''}</span></div><div class="am">${tg(Math.round(pv(x) / (x.q || 1)))}<small>за шт</small></div></div>`).join('') || '<p class="sub">Закупов пока не было</p>'}`, re);
 }
 /* Настройки */
 async function saveSet(patch) { const s = { ...SET(), ...patch }; return put('settings/main', s); }
@@ -1155,6 +1207,7 @@ const ACT = {
   alx: k => alDrop(k), allmv: () => { S.allMv = !S.allMv; render(false); },
   go: s => go(s), ord: k => orderModal(k), prod: k => prodModal(k),
   edit: k => { const o = ORD().find(x => x._k === k); if (o) { closeM(); orderForm(o); } },
+  inv: k => invModal(k),
   pp: async k => { const o = ORD().find(x => x._k === k); if (!o) return; const v = owe(o); if (await put('orders/' + k, { pp: true, paid: true, ppd: TODAY(), log: [...(o.log || []), logE('Доплата получена', tg(v))] }, 'update')) toast(`${ic('check', 16)}${esc(o.n)}: доплата ${tg(v)} получена`); },
   delpu: k => confirmBox('Удалить закуп?', 'Запись пропадёт из отчётов владельца. Используйте, если ошиблись при вводе.', 'Удалить', async () => { const p = D.purchases[k]; if (await del('purchases/' + k) && p && D.products[p.it]) await put('products/' + p.it, { st: Math.max(0, (D.products[p.it].st || 0) - (p.q || 0)) }, 'update'); }),
   cf: f => { S.cf = f; render(); }, pf: f => { S.pf = f; render(); }, oday: d => { if (d) { S.oday = d; render(); } }, alls: () => { S.allS = !S.allS; render(); },
@@ -1441,6 +1494,17 @@ function tourHere() {
 }
 
 /* --- сценарии --- */
+/* Для инструкции: рисуем снимок накладной и подкладываем его как фото с камеры */
+const fakeInv = (fi, name) => {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 1200; const x = c.getContext('2d');
+  x.fillStyle = '#E9E4DA'; x.fillRect(0, 0, 900, 1200); x.fillStyle = '#FFFFFF'; x.fillRect(60, 60, 780, 1080);
+  x.fillStyle = '#1F2937'; x.font = 'bold 44px sans-serif'; x.fillText('НАКЛАДНАЯ № 0418', 110, 170); x.font = '28px sans-serif';
+  x.fillText('Поставщик: Опт «Казан-Маркет»', 110, 240); x.fillText('Получатель: Склад', 110, 285); x.fillText('Дата: ' + dL(TODAY()), 110, 330);
+  x.strokeStyle = '#9CA3AF'; x.lineWidth = 2; [400, 460, 520].forEach(y => { x.beginPath(); x.moveTo(110, y); x.lineTo(790, y); x.stroke(); });
+  x.fillText('Товар', 110, 445); x.fillText('Кол-во', 520, 445); x.fillText('Сумма', 660, 445); x.fillText(String(name).slice(0, 24), 110, 505); x.fillText('20', 540, 505); x.fillText('960 000', 640, 505);
+  x.font = 'bold 32px sans-serif'; x.fillText('Итого: 960 000 ₸', 110, 620); x.font = '26px sans-serif'; x.fillText('Отпустил ________      Принял ________', 110, 1040);
+  c.toBlob(b => { try { const dt = new DataTransfer(); dt.items.add(new File([b], 'nakladnaya.jpg', { type: 'image/jpeg' })); fi.files = dt.files; fi.dispatchEvent(new Event('change', { bubbles: true })); } catch {} }, 'image/jpeg', 0.85);
+};
 const setNum = async (el, v) => { if (!el) return; await point(el); el.value = ''; for (const ch of String(v)) { el.value += ch; el.dispatchEvent(new Event('input', { bubbles: true })); await tw(70); } await tw(250); };
 const TOURS = {
   owner: () => {
@@ -1456,17 +1520,18 @@ const TOURS = {
       { sec: 'dash', ch: ch + ' · Обзор', el: () => $('#view [data-chart]')?.closest('.card'), t: 'График по дням', x: 'Светлый столбец — выручка дня, синий — чистая прибыль. Наведите на столбец, чтобы увидеть расходы этого дня.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('Окупаемость'), t: 'Окупаемость', x: 'Сколько прибыли приносит каждый тенге расходов, сколько выручки даёт 1 ₸ на продвижение эфиров, средний чек, валовая маржа и сколько заплачено поставщикам.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('Куда ушли деньги'), t: 'Куда ушли деньги', x: 'Все расходы по статьям: в тенге и в доле от всех трат. Сразу видно, что больше всего съедает прибыль.' },
-      { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('Как платят клиенты'), t: 'Как платят клиенты', x: 'Через какой банк платят — Kaspi, Halyk, другие карты, рассрочка или наличные. Ниже — сколько продаж оплачено на 100%, сколько с предоплатой и сколько при получении, и сколько клиенты ещё доплатят.' },
+      { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('Как платят клиенты'), t: 'Как платят клиенты', x: 'Через какой банк платят — Kaspi, Halyk, другие карты, рассрочка или наличные — и на какую сумму.' },
+      { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('Предоплаты и остатки'), t: 'Предоплаты и остатки', x: 'Сколько клиентов оплатили сразу 100%, сколько внесли предоплату и на какую сумму, сколько ещё не оплатили — и главное: какой остаток мы ещё получим при доставке.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('По дням'), t: 'Заработок по дням', x: 'Таблица по дням: вчера заработали столько, позавчера — столько. Продажи, штуки товара, выручка, закуп, расходы и чистая прибыль каждого дня.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('Что продали'), t: 'Что продали', x: 'Какие наборы продали за период: сколько штук, на какую сумму и сколько прибыли принёс каждый.' },
       { sec: 'sales', ch: ch + ' · Продажи', go: 'sales', el: () => $('#view .k5'), t: 'Все продажи за период', x: 'Сколько продаж, на какую сумму, сколько денег уже получено и сколько клиенты доплатят при получении.' },
-      { sec: 'sales', ch: ch + ' · Продажи', el: () => $('#view .grid.g3'), t: 'Оплата, источники, менеджеры', x: 'Как платят клиенты, откуда они пришли — эфир TikTok, Instagram, WhatsApp, повторные — и сколько продал каждый менеджер с его комиссией.' },
+      { sec: 'sales', ch: ch + ' · Продажи', el: () => $('#view .grid.g3'), t: 'Оплаты и источники', x: 'Предоплаты и остатки по клиентам, через какой банк платят и откуда клиенты пришли — с какого эфира, из Instagram, WhatsApp или повторные.' },
       { sec: 'sales', ch: ch + ' · Продажи', el: () => DLG() || $('#view .cgrid .lc'), t: 'Карточка клиента', x: 'Каждая продажа — карточка клиента. Нажимаем — и видим телефон, адрес, что купил, на какую сумму, как оплатил и сколько прибыли принёс заказ.', do: async () => { await tap(() => $('#view .cgrid .lc')); } },
       { sec: 'orders', ch: ch + ' · Заказы', go: 'orders', el: () => $('#view .lead'), t: 'Заказы за день', x: 'Сколько заказов сегодня, сколько штук товара и на какую сумму. Ниже — карточки всех заказов этого дня.' },
       { sec: 'orders', ch: ch + ' · Заказы', el: () => H3('Заказы по дням'), t: 'Любой день', x: 'Столбики — заказы за последние 14 дней. Нажмите на день или выберите дату — откроются заказы именно этого дня.', do: async () => { await tap(() => $$('#view .dbars .db').slice(-2)[0]); } },
       { sec: 'stock', ch: ch + ' · Склад', go: 'stock', per: '7', el: () => $('#view .k5'), t: 'Сколько ушло на склад', x: 'Сколько склад закупил товара и на какую сумму, сколько потратил на мелочи — скотч, коробки, инструменты. Склад вносит это сам, владелец только смотрит.' },
       { sec: 'stock', ch: ch + ' · Склад', el: () => H3('По дням'), t: 'Закуп по дням', x: 'Каждый день: сколько штук товара закуплено, на какую сумму и сколько ушло на мелочи.' },
-      { sec: 'stock', ch: ch + ' · Склад', el: () => H3('Журнал закупа'), t: 'Каждая запись склада', x: 'Что именно купили, сколько штук, по какой цене, у какого поставщика и кто из склада это записал.' },
+      { sec: 'stock', ch: ch + ' · Склад', el: () => H3('Журнал закупа'), t: 'Каждая запись склада', x: 'Что именно купили, сколько штук, по какой цене, у какого поставщика и кто записал. Нажмите на значок слева — откроется фото накладной.', do: async () => { await tap(() => $('#view .jr .thumb')); } },
       { sec: 'money', ch: ch + ' · Финансы', go: 'money', per: 'yest', el: () => $('#view .k5'), t: 'Финансы', x: 'Выручка, закуп проданного, прочие расходы и чистая прибыль за выбранный период — со сравнением с прошлым периодом.' },
       { sec: 'money', ch: ch + ' · Финансы', el: () => H3('Прибыль и убытки'), t: 'Прибыль и убытки', x: 'Отчёт по строкам: от выручки отнимаются закуп, доставка, комиссии, упаковка, эфиры, зарплаты и аренда — внизу остаётся чистая прибыль.' },
       { sec: 'money', ch: ch + ' · Финансы', el: () => H3('Закуп и платежи'), t: 'Все платежи', x: 'Закупы склада и расходы за период. Кнопка «Скопировать отчёт» сверху даёт таблицу для Excel или Google Таблиц.' },
@@ -1497,8 +1562,10 @@ const TOURS = {
     return [
       { ch, live: 1, role: 'wh', go: 'stock', per: 'today', el: () => $('#view .lead'), t: 'Один раздел — «Склад»', x: 'У склада только одна задача: записывать, что закупили и сколько потратили. Всё остальное владелец видит сам.' },
       { ch, live: 1, el: () => DLG() || $('#view .wact [data-act="inc"]'), t: 'Закуп товара', x: 'Привезли товар — «Закуп товара»: выбираем, что купили, сколько штук и на какую сумму. Цена за штуку посчитается сама.',
-        do: async () => { await tap(() => $('#view .wact [data-act="inc"]')); await pickIn('it', 2); await setNum(await need(() => $('#modal [name="q"]')), 20); await setNum($('#modal [name="v"]'), 960000); await point($('#modal #calc')); await tw(700); await tap(() => $('#sbm')); } },
-      { ch, live: 1, el: () => H3('Журнал закупа'), t: 'Запись в журнале', x: 'Закуп появился в журнале: что купили, сколько, по какой цене и кто записал. Владелец видит это сразу.' },
+        do: async () => { await tap(() => $('#view .wact [data-act="inc"]')); await pickIn('it', 2); await setNum(await need(() => $('#modal [name="q"]')), 20); await setNum($('#modal [name="v"]'), 960000); await point($('#modal #calc')); await tw(500); } },
+      { ch, live: 1, el: () => $('#modal .invup')?.closest('.fl') || DLG(), t: 'Фото накладной', x: 'Нажимаем «Сфотографировать накладную» — открывается камера телефона. Фото сохраняется в системе вместе с закупом, владелец его видит.',
+        do: async () => { const fi = await need(() => $('#modal #invf')); if (fi) { await point($('#modal .invup')); await tw(500); fakeInv(fi, prod($('#modal [name="it"]').value).n); } await tw(1200); await tap(() => $('#sbm')); } },
+      { ch, live: 1, el: () => H3('Журнал закупа'), t: 'Запись в журнале', x: 'Закуп появился в журнале вместе с фото накладной: что купили, сколько, по какой цене и кто записал. Владелец видит это сразу.' },
       { ch, live: 1, el: () => DLG() || $('#view .wact [data-act="wexp"]'), t: 'Мелкие расходы', x: 'Купили скотч, коробки или инструменты — «Мелкий расход». Выбираем, что купили, и вводим сумму.',
         do: async () => { await tap(() => $('#view .wact [data-act="wexp"]')); await tap(() => $('#modal [data-pick="Скотч"]')); await typeIn('n', 'Скотч, 10 рулонов'); await setNum($('#modal [name="v"]'), 4500); await tap(() => $('#sbm')); } },
       { ch, live: 1, el: () => $('#view .k5'), t: 'Итоги дня', x: 'Ниже — расходы склада за день со знаком минус: закуп товара и мелочи. Те же цифры владелец видит у себя в разделе «Склад» и в финансах.' }

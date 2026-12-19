@@ -733,3 +733,12 @@ a[href^="tel:"],.lc .meta.tel{white-space:nowrap}
 @media(max-width:720px){.li.jr:has(.jnt){grid-template-areas:"i t a" "i n n" "i s s" "i . d"}}
 /* Узкий телефон: шапка в одну строку при трёх кнопках */
 @media(max-width:360px){html[data-v] .top{gap:6px}.top .live:empty{display:none}.top .btn{width:40px}.top .me{flex:none}}
+/* Общий аккаунт менеджеров */
+.seg.who.mms{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:720px){.seg.who.mms{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.mmw>span{font-weight:650}
+.tools.tmf{margin-bottom:10px}
+.tools.tmf .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tools.tmf .chips::-webkit-scrollbar{display:none}
+.tools.tmf .chip{flex:none}
+.card.tmc{margin-bottom:14px}

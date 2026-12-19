@@ -123,7 +123,7 @@ const PNL = Object.fromEntries([...CATS, ['Связь и сервисы', 1], ['
 /* Раздел администратора: его статьи расходов */
 const ADMC = [['Зарплата', 'user', 'кому и сколько'], ['Аванс', 'user', 'выдали вперёд'], ['Аренда', 'lock', 'склад, офис, студия'], ['Продвижение эфиров', 'live', 'TikTok эфиры'], ['Таргет', 'bell', 'реклама в соцсетях'], ['Продукты', 'cart', 'для команды'], ['Расходники', 'box', 'скотч, пакеты, коробки'], ['Рабочие телефоны', 'phone', 'связь, телефоны']];
 const ADMN = ADMC.map(x => x[0]);
-const ROLES = { adm: 'Администратор', mgr: 'Менеджер', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
+const ROLES = { adm: 'Администратор', mgr: 'Менеджер', team: 'Общий аккаунт', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
 const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups: [], live: [] };
 const NOG = 'Без подарка';
 
@@ -147,6 +147,11 @@ const MGR = () => STAFF().filter(s => s.role === 'mgr');
 const WHS = () => STAFF().filter(s => s.role === 'wh' || s.role === 'adm');
 const WH1 = () => STAFF().find(s => s.role === 'wh');
 const ADM1 = () => STAFF().find(s => s.role === 'adm');
+/* Общий аккаунт менеджеров: в каждой карточке клиента менеджер выбирает своё имя */
+const TEAM = () => STAFF().find(s => s.role === 'team');
+const MG1 = () => TEAM() || MGR()[0];
+const rOf = (s, as) => ({ r: ['host', 'other', 'team'].includes(s.role) ? 'mgr' : s.role, id: s.id, ...(s.role === 'team' ? { team: 1 } : {}), ...(as ? { as: true } : {}) });
+const isTeam = () => !!R().team;
 const isWh = () => R().r === 'wh' || R().r === 'adm';
 /* Доставка по Алматы: везут ребята со склада, каждый отмечает себя */
 const CITY0 = 'Алматы';
@@ -232,27 +237,27 @@ const SALES = (a, b) => memo(`sl${a}${b}`, () => ORD().filter(o => isSale(o) && 
 const pv = p => p.v ?? (p.q || 0) * (p.b || 0);
 
 /* ===== Кто смотрит ===== */
-const S = { s: '', mf: 'all', oq: '', sf: 'all', sq: '', mvf: 'all', per: (() => { try { return localStorage.getItem('per') || 'today'; } catch { return 'today'; } })(), chart: 'days', as: (() => { try { return localStorage.getItem('as') || ''; } catch { return ''; } })(), all: {}, load: 'wait', pf: 'all', cf: 'all', oday: '' };
+const S = { s: '', tm: '', mf: 'all', oq: '', sf: 'all', sq: '', mvf: 'all', per: (() => { try { return localStorage.getItem('per') || 'today'; } catch { return 'today'; } })(), chart: 'days', as: (() => { try { return localStorage.getItem('as') || ''; } catch { return ''; } })(), all: {}, load: 'wait', pf: 'all', cf: 'all', oday: '' };
 /* Демо-режим: гость без доступа пробует систему за любую роль, его изменения живут только у него в браузере */
 const hasAcc = () => !!(ME.id && D.access[ME.id] && D.access[ME.id].staff);
 const G = () => !ME.owner && !!S.guest && !!SET().demo && !hasAcc();
 const SB = {};          // песочница гостя: путь → документ (null — удалён)
 function role() {
   if (G()) {
-    if (S.as) { const s = who(S.as); if (s.role) return { r: s.role, id: s.id, as: true }; }
+    if (S.as) { const s = who(S.as); if (s.role) return rOf(s, 1); }
     return { r: 'owner', id: null };
   }
   if (ME.owner) {
-    if (S.as) { const s = who(S.as); if (s.role) return { r: s.role, id: s.id, as: true }; }
+    if (S.as) { const s = who(S.as); if (s.role) return rOf(s, 1); }
     return { r: 'owner', id: null };
   }
   const a = ME.id && D.access[ME.id];
-  if (a && a.staff) { const s = who(a.staff); if (s.role && !s.off) return { r: s.role === 'host' || s.role === 'other' ? 'mgr' : s.role, id: s.id }; }
+  if (a && a.staff) { const s = who(a.staff); if (s.role && !s.off) return rOf(s); }
   return null;
 }
 const R = () => role() || { r: 'none' };
 const isO = () => R().r === 'owner';
-const myName = () => isO() ? 'Владелец' : fn(who(R().id));
+const myName = () => isO() ? 'Владелец' : isTeam() ? 'Менеджеры' : fn(who(R().id));
 
 /* ===== Расчёты ===== */
 function idx() {
@@ -322,7 +327,7 @@ const cover = p => s7(p.id) ? Math.floor(free(p) / (s7(p.id) / 7)) : 99;
 const stState = p => free(p) <= 0 ? ['Нет в наличии', 'bad'] : cover(p) <= 5 ? ['Заканчивается', 'warn'] : ['В наличии', 'good'];
 const lowList = () => PR().filter(p => free(p) <= 0 || cover(p) <= 5).sort((a, b) => cover(a) - cover(b));
 const queue = () => ORD().filter(o => o.st === 3 || o.st === 4).sort((a, b) => (a.cd + (a.ct || '')) > (b.cd + (b.ct || '')) ? 1 : -1);
-const mine = o => isO() || isWh() || o.m === R().id;
+const mine = o => isO() || isWh() || isTeam() || o.m === R().id;
 const leadsN = () => ORD().filter(o => o.st === 0 && mine(o)).length;
 function moves(from) {
   return memo('mv' + from, () => {
@@ -477,19 +482,24 @@ const VIEWS = {
 
   /* --- Менеджер: карточки клиентов --- */
   clients() {
-    const me = R().id, t = TODAY(), P = per(), q = S.oq.trim().toLowerCase();
-    const mine = ORD().filter(o => isSale(o) && o.m === me), inP = mine.filter(o => sday(o) >= P.a && sday(o) <= P.b);
-    const td = mine.filter(o => sday(o) === t), M = per('month'), TM = tot(M.a, M.b), mm = TM.mg[me] || { rev: 0, ord: 0, cm: 0 };
+    const tm = isTeam(), me = tm ? (MGR().some(m => m.id === S.tm) ? S.tm : '') : R().id, t = TODAY(), P = per(), q = S.oq.trim().toLowerCase();
+    const mine = ORD().filter(o => isSale(o) && (me ? o.m === me : true)), inP = mine.filter(o => sday(o) >= P.a && sday(o) <= P.b);
+    const td = mine.filter(o => sday(o) === t), M = per('month'), TM = tot(M.a, M.b), z = { rev: 0, ord: 0, cm: 0 };
+    const mm = me ? TM.mg[me] || z : Object.values(TM.mg).reduce((a, x) => ({ rev: a.rev + (x.rev || 0), ord: a.ord + (x.ord || 0), cm: a.cm + (x.cm || 0) }), z);
     const wait = mine.filter(o => owe(o) > 0), mon = MN[+t.slice(5, 7) - 1].toLowerCase();
     const list = (S.cf === 'wait' ? wait : inP).filter(o => !q || [o.n, o.ph, o.city, o.adr, String(o.no)].some(x => String(x || '').toLowerCase().includes(q)));
-    return lead(`Ваши клиенты, ${esc(fn(who(me)))}`,
-      'Клиент из эфира готов купить — «Новый клиент»: имя, телефон, эфир, товары, адрес и оплата. Сумма и доплата считаются сами, владелец видит продажу сразу.',
+    const team = tm && !me ? MGR().map(m => ({ m, ...(TM.mg[m.id] || z) })).sort((a, b) => b.rev - a.rev) : [];
+    return lead(tm ? (me ? `Клиенты: ${esc(fn(who(me)))}` : 'Клиенты всех менеджеров') : `Ваши клиенты, ${esc(fn(who(me)))}`,
+      tm ? 'Аккаунт у менеджеров общий. Клиент готов купить — «Новый клиент», и в карточке обязательно выберите своё имя: продажа и комиссия запишутся на вас. Ниже можно оставить только свои карточки.' : 'Клиент из эфира готов купить — «Новый клиент»: имя, телефон, эфир, товары, адрес и оплата. Сумма и доплата считаются сами, владелец видит продажу сразу.',
       `<button class="btn" data-act="new">${ic('plus', 16)}Новый клиент</button>`,
       kpi('Клиентов сегодня', td.length, 'num', `на ${tg(sum(td.map(o => o.sum || 0)))}`) +
       kpi(`Продано за ${mon}`, mm.rev, 'big', `${mm.ord} ${plw(mm.ord, 'продажа', 'продажи', 'продаж')}`) +
       kpi('Ждут доплату', sum(wait.map(owe)), 'tg', wait.length ? `${wait.length} ${plw(wait.length, 'клиент платит', 'клиента платят', 'клиентов платят')} при получении` : 'все оплатили') +
-      kpi(`Ваша комиссия за ${mon}`, mm.cm, 'tg', `${num(cmr(me) * 100)}% от проданного${td.length ? ` · сегодня +${tg(sum(td.map(o => o.sum || 0)) * cmr(me))}` : ''}`, 'hero'),
+      (me ? kpi(`${tm ? 'Комиссия: ' + esc(fn(who(me))) : 'Ваша комиссия'} за ${mon}`, mm.cm, 'tg', `${num(cmr(me) * 100)}% от проданного${td.length ? ` · сегодня +${tg(sum(td.map(o => o.sum || 0)) * cmr(me))}` : ''}`, 'hero')
+        : kpi(`Комиссия менеджеров за ${mon}`, mm.cm, 'tg', 'у каждого своя — выберите имя ниже', 'hero')),
       perChips(1)) + `
+    ${tm ? `<div class="tools tmf"><div class="chips">${chip(!me, 'tmf', '', 'Все менеджеры')}${MGR().map(m => chip(me === m.id, 'tmf', m.id, esc(fn(m)))).join('')}</div></div>
+    ${team.length ? `<div class="card tmc"><div class="ch"><div><h3>Кто сколько продал за ${mon}</h3><div class="sub">Нажмите на имя — останутся только карточки этого менеджера</div></div></div><div class="rgrid">${team.map(x => `<div class="li cl" data-act="tmf" data-arg="${x.m.id}"><span class="av">${ini(x.m)}</span><div class="tx"><b>${esc(fn(x.m))}</b><span>${x.ord} ${plw(x.ord, 'продажа', 'продажи', 'продаж')} · комиссия ${tg(x.cm)}</span></div><div class="am">${tg(x.rev)}</div></div>`).join('')}</div></div>` : ''}` : ''}
     <div class="tools"><div class="chips">${chip(S.cf !== 'wait', 'cf', 'all', `${P.l} · ${inP.length}`)}${chip(S.cf === 'wait', 'cf', 'wait', `Ждут доплату · ${wait.length}`)}</div><div class="sp"></div>
       <label class="inp s">${ic('search', 16)}<input id="oq" value="${esc(S.oq)}" placeholder="Имя, телефон, город" autocomplete="off" aria-label="Поиск клиента"></label></div>
     <div class="cgrid">${list.map(ccard).join('') || `<div class="card">${empty(q ? 'Никого не нашли' : 'Клиентов пока нет', 'Нажмите «Новый клиент», чтобы создать карточку', 'user')}</div>`}</div>`;
@@ -691,7 +701,7 @@ const VIEWS = {
         ${!reqs.length && !acc.length ? `<p class="sub">Пока никто из команды не подключился.</p>` : ''}
         <div class="hint">${ic('lock', 16)}<span>Как подключить сотрудника: поделитесь этой страницей с правом «вносить изменения». Сотрудник открывает её, выбирает себя в списке — запрос появится здесь. Вы подтверждаете, и у него откроются только его разделы: менеджеру — карточки клиентов, складу — закуп товара и мелкие расходы.</span></div></div>
       <div class="card"><div class="ch"><div><h3>Сотрудники</h3><div class="sub">Оклад в месяц и комиссия менеджера от продаж. Выплаты — в «Финансах» кнопкой «Расход»</div></div><button class="mini acc" data-act="staff">${ic('plus', 14)}Добавить</button></div>
-        ${STAFF().map(x => `<div class="li cl" data-act="staff" data-arg="${x.id}"><span class="avs">${ini(x)}</span><div class="tx"><b>${esc(x.n)}</b><span>${ROLES[x.role] || ''}${x.cm ? ` · комиссия ${x.cm}%` : ''}</span></div><div class="am">${tg(x.sal || 0)}<small>в месяц</small></div></div>`).join('') || '<p class="sub">Добавьте сотрудников</p>'}</div>
+        ${STAFF().map(x => `<div class="li cl" data-act="staff" data-arg="${x.id}"><span class="avs">${ini(x)}</span><div class="tx"><b>${esc(x.n)}</b><span>${ROLES[x.role] || ''}${x.cm ? ` · комиссия ${x.cm}%` : ''}</span></div><div class="am">${x.role === 'team' ? `<small>вход для всех менеджеров</small>` : `${tg(x.sal || 0)}<small>в месяц</small>`}</div></div>`).join('') || '<p class="sub">Добавьте сотрудников</p>'}</div>
     </div>
     <div class="card" style="margin-bottom:14px"><div class="ch"><div><h3>Наборы посуды</h3><div class="sub">Ассортимент: из него менеджер выбирает товары в карточке клиента, а склад — в закупе</div></div><button class="mini acc" data-act="pedit">${ic('plus', 14)}Добавить набор</button></div>
       <div class="scroll"><table class="tbl"><thead><tr><th>Набор</th><th class="r">Предметов</th><th class="r">Закуп</th><th class="r">Цена</th><th class="r">Маржа</th><th></th></tr></thead><tbody>
@@ -843,7 +853,7 @@ function shell() {
     ${r.r === 'none' ? '' : `<button class="me" data-act="menu" aria-haspopup="true" aria-label="Профиль"><span class="av">${r.r === 'owner' ? 'ВЛ' : ini(who_)}</span><span class="mt"><b>${esc(r.r === 'owner' ? 'Владелец' : fn(who_))}</b><small>${r.r === 'owner' ? 'все разделы' : ROLES[who_.role] || ''}</small></span></button>`}`;
   const q = $('#q');
   if (q) q.addEventListener('keydown', e => { if (e.key === 'Enter') { S.oq = e.target.value; e.target.value = ''; S.pf = 'all'; S.cf = 'all'; if (R().r === 'owner') S.per = '30'; go(R().r === 'mgr' ? 'clients' : 'sales'); render(); } });
-  $('#bar').innerHTML = G() ? `<div class="asbar demo">${ic('eye', 16)}<span><b>Демо</b> · вы вошли как ${r.r === 'owner' ? 'владелец' : esc(fn(who(r.id))) + ', ' + esc(ROLES[who(r.id).role] || '').toLowerCase()}. Изменения видны только вам.</span><span class="sp"></span><div class="chips">${[['', 'Владелец'], [MGR()[0]?.id, 'Менеджер'], [ADM1()?.id, 'Админ'], [WH1()?.id, 'Склад']].filter(x => x[0] !== undefined).map(([id, t]) => `<button class="chip${(S.as || '') === id ? ' on' : ''}" data-act="as" data-arg="${id}">${t}</button>`).join('')}</div><button class="mini" data-act="guest" data-arg="">Выйти</button></div>` : r.as ? `<div class="asbar">${ic('eye', 16)}<span>Вы смотрите систему глазами: <b>${esc(who(r.id).n)}</b>, ${esc(ROLES[who(r.id).role] || '').toLowerCase()}</span><button class="mini" data-act="as" data-arg="">Вернуться к владельцу</button></div>` : '';
+  $('#bar').innerHTML = G() ? `<div class="asbar demo">${ic('eye', 16)}<span><b>Демо</b> · вы вошли как ${r.r === 'owner' ? 'владелец' : esc(fn(who(r.id))) + ', ' + esc(ROLES[who(r.id).role] || '').toLowerCase()}. Изменения видны только вам.</span><span class="sp"></span><div class="chips">${[['', 'Владелец'], [MG1()?.id, 'Менеджер'], [ADM1()?.id, 'Админ'], [WH1()?.id, 'Склад']].filter(x => x[0] !== undefined).map(([id, t]) => `<button class="chip${(S.as || '') === id ? ' on' : ''}" data-act="as" data-arg="${id}">${t}</button>`).join('')}</div><button class="mini" data-act="guest" data-arg="">Выйти</button></div>` : r.as ? `<div class="asbar">${ic('eye', 16)}<span>Вы смотрите систему глазами: <b>${esc(who(r.id).n)}</b>, ${esc(ROLES[who(r.id).role] || '').toLowerCase()}</span><button class="mini" data-act="as" data-arg="">Вернуться к владельцу</button></div>` : '';
   tick();
 }
 function tick() { const c = $('#clock'); if (c) { const t = new Date(); c.textContent = `${dL(TODAY())}, ${WDL[(t.getDay() + 6) % 7]} · ${hm()}`; } }
@@ -940,9 +950,9 @@ function loadScreen() {
   return `<div class="center">${ic('lock', 28)}<h2>Нет доступа к данным</h2><p class="sub">Откройте эту страницу в Claude под своим аккаунтом. Если вы сотрудник — попросите владельца поделиться ссылкой с вами.</p></div>`;
 }
 function demoScreen() {
-  const m = MGR()[0], w = WH1(), a = ADM1(), card = (a, i, t, d) => `<button class="dm1" data-act="guest" data-arg="${a}"><span class="ico">${ic(i, 22)}</span><span><b>${t}</b><small>${d}</small></span>${ic('arrow', 16)}</button>`;
+  const m = MG1(), w = WH1(), a = ADM1(), card = (a, i, t, d) => `<button class="dm1" data-act="guest" data-arg="${a}"><span class="ico">${ic(i, 22)}</span><span><b>${t}</b><small>${d}</small></span>${ic('arrow', 16)}</button>`;
   return `<div class="center wide demo"><span class="dtag">Демо-версия</span><h2>Попробуйте систему изнутри</h2><button class="btn tvid" data-act="tour" data-arg="menu">${PLAY_I}Смотреть видеоинструкцию</button><p class="sub">Выберите, за кого войти. Можно создавать карточки клиентов, вносить закуп товара и расходы склада — всё работает по-настоящему. Ваши изменения видны только вам и сбросятся, когда вы закроете страницу.</p>
-    <div class="dms">${card('owner', 'grid', 'Владелец', 'чистая прибыль по дням, продажи и клиенты, заказы, закуп, финансы')}${m ? card(m.id, 'inbox', 'Менеджер · ' + esc(fn(m)), 'карточка клиента: товары, адрес, оплата, своя комиссия') : ''}${a ? card(a.id, 'wallet', 'Администратор · ' + esc(fn(a)), 'закуп, остатки на складе, отгрузки по городам, расходы') : ''}${w ? card(w.id, 'box', 'Склад · ' + esc(fn(w)), 'доставка по Алматы, отправка в города с фото') : ''}</div>
+    <div class="dms">${card('owner', 'grid', 'Владелец', 'чистая прибыль по дням, продажи и клиенты, заказы, закуп, финансы')}${m ? card(m.id, 'inbox', m.role === 'team' ? 'Менеджеры · общий аккаунт' : 'Менеджер · ' + esc(fn(m)), m.role === 'team' ? 'карточка клиента: своё имя, товары, адрес, оплата, комиссия каждого' : 'карточка клиента: товары, адрес, оплата, своя комиссия') : ''}${a ? card(a.id, 'wallet', 'Администратор · ' + esc(fn(a)), 'закуп, остатки на складе, отгрузки по городам, расходы') : ''}${w ? card(w.id, 'box', 'Склад · ' + esc(fn(w)), 'доставка по Алматы, отправка в города с фото') : ''}</div>
     ${ME.id ? `<button class="lnk" data-act="guest" data-arg="staff" style="margin-top:8px">Я сотрудник — запросить доступ</button>` : ''}</div>`;
 }
 function gateScreen() {
@@ -1068,7 +1078,7 @@ function sheet(title, sub, html, re) {
 }
 function closeM() { modal.hidden = true; modal.innerHTML = ''; SH = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus(); }
 const mgrOpts = () => MGR().map(m => [m.id, m.n]);
-const myMgr = () => R().r === 'mgr' ? R().id : (MGR()[0] || {}).id;
+const myMgr = () => R().r === 'mgr' && !isTeam() ? R().id : (MGR()[0] || {}).id;
 const nextNo = () => Math.max(2740, ...ORD().map(o => o.no || 0)) + 1;
 const logE = (s, w = myName()) => ({ d: TODAY(), t: hm(), s, w });
 const prOpts = () => [['', '— не знаю, уточню —'], ...SPR().map(p => [p.id, `${p.n} — ${tg(p.p)} · свободно ${free(p)} шт`])];
@@ -1083,8 +1093,11 @@ function orderForm(o) {
     <label class="fl full pbank"${pm0 === 'Банк' ? '' : ' style="display:none"'}>Какой банк<select name="bank">${opts(BANKS.filter(b => !TOPB.includes(b)), pm0 === 'Банк' && P0.bank ? P0.bank : BANKS.filter(b => !TOPB.includes(b))[0])}</select></label>
     <div class="fl full pinst"${pm0 === 'Рассрочка' ? '' : ' style="display:none"'}><span>Рассрочка: банк и срок</span><div class="prow"><select name="rbank" aria-label="Банк рассрочки">${opts(RBANKS, P0.m === 'Рассрочка' && P0.bank ? P0.bank : RBANKS[0])}</select><select name="term" aria-label="Срок рассрочки">${opts(TERMS.map(t => [String(t), t + ' мес']), String(P0.term || 12))}</select></div><small>Банк перечисляет магазину всю сумму, клиент платит банку частями</small></div>
     <div class="fl full pmode"${pm0 === 'Рассрочка' ? ' style="display:none"' : ''}><span>Сколько оплатил</span>${segOf('pmode', [['full', 'Оплачено 100%'], ['pre', 'Предоплата, остаток при получении'], ['cod', 'Всё при получении']], P0.mode, 'Сколько оплачено')}</div>`;
+  const mm0 = o?.m && MGR().some(m => m.id === o.m) ? o.m : '';
+  const mmw = isTeam() ? `<div class="fl full mmw"><span>Кто закрыл сделку — выберите своё имя</span><div class="seg who mms" role="radiogroup" aria-label="Кто закрыл сделку">${MGR().map(m => `<label class="chip${m.id === mm0 ? ' on' : ''}" data-mm="${m.id}"><input type="radio" name="mm" value="${m.id}"${m.id === mm0 ? ' checked' : ''}>${esc(fn(m))}</label>`).join('')}</div></div>` : '';
   form(o ? `${o.n} · изменить` : 'Новый клиент',
     'Заполните карточку после разговора с клиентом. Сумма считается по ценам — при скидке её можно поправить. Укажите, как оплатил клиент: остаток к доплате посчитается сам.', [
+    ...(mmw ? [{ t: 'html', h: mmw }] : []),
     { k: 'n', l: 'Имя клиента', v: o?.n, req: 1, ph: 'Как представился' },
     { k: 'ph', l: 'Телефон', v: o?.ph || '+7 ', t: 'tel', req: 1 },
     { k: 'src', l: 'Откуда пришёл: какой TikTok эфир', t: 'select', o: o?.src && !srcOpts().includes(srcN(o.src)) ? [srcN(o.src), ...srcOpts()] : srcOpts(), v: srcN(o?.src) || srcNow(), w: 1, h2: 'Эфир подставляется по текущему времени — поменяйте, если клиент из другого' },
@@ -1103,6 +1116,8 @@ function orderForm(o) {
   ], async (d, frm) => {
     const rows = $$('.irow', frm).map(r => ({ it: $('select', r).value, q: Math.max(1, Math.round(+$('input', r).value || 1)) }));
     const merged = []; rows.forEach(x => { const y = merged.find(z => z.it === x.it); if (y) y.q += x.q; else merged.push({ ...x, b: prod(x.it).b }); });
+    const mm = isTeam() ? (($('[name="mm"]:checked', frm) || {}).value || '') : '';
+    if (isTeam() && !mm) { toast(`${ic('alert', 16)}Выберите своё имя — кто закрыл сделку`); $('.mmw', frm)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return false; }
     const ph = d.ph.trim(), s = Math.round(+d.sum || 0), tb = TOPB.includes(d.pay), pm = tb ? 'Банк' : d.pay || 'Kaspi';
     let mode = pm === 'Рассрочка' ? 'full' : (d.pmode || 'full');
     if (ph.replace(/\D/g, '').length < 10) { toast(`${ic('alert', 16)}Проверьте номер телефона`); return false; }
@@ -1116,15 +1131,15 @@ function orderForm(o) {
     const pl = pm === 'Банк' ? `${bank}, карта` : pm === 'Рассрочка' ? `рассрочка ${bank}, ${term} мес` : pm;
     const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')}${gp ? ' + подарок: ' + gp.n : ''} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`} · доставка: ${base.dp === 'cl' ? 'платит клиент' : base.dp === 'we' ? 'за наш счёт ' + tg(base.dl) : 'по ' + CITY0 + ', бесплатно'}`;
     if (o) {
-      if (!await put('orders/' + o._k, { ...base, log: [...(o.log || []), logE('Карточка изменена', what)] }, 'update')) return false;
+      if (!await put('orders/' + o._k, { ...base, ...(mm ? { m: mm } : {}), log: [...(o.log || []), logE(`Карточка изменена${mm ? ' · ' + fn(who(mm)) : ''}`, what)] }, 'update')) return false;
       if (isSale(o)) await stockMove(o, base);
       toast(`${ic('check', 16)}Карточка «${esc(base.n)}» сохранена`); return;
     }
-    const no = nextNo(), m = myMgr(), t = TODAY(), h = hm();
-    const doc = { no, ...base, m, st: 5, day: t, t: h, cd: t, ct: h, sd: t, shT: h, log: [logE('Карточка клиента создана', `${d.src} · ${what}`)] };
+    const no = nextNo(), m = mm || myMgr(), t = TODAY(), h = hm();
+    const doc = { no, ...base, m, st: 5, day: t, t: h, cd: t, ct: h, sd: t, shT: h, log: [logE(`Карточка клиента создана${mm ? ' · ' + fn(who(mm)) : ''}`, `${d.src} · ${what}`)] };
     if (!await put('orders/' + uid('o'), doc)) return false;
     await stockMove(null, doc);
-    toast(`${ic('check', 16)}${esc(base.n)}: продажа на ${tg(s)} записана${post ? ` · доплата ${tg(post)} при получении` : ''}`);
+    toast(`${ic('check', 16)}${esc(base.n)}: продажа на ${tg(s)} записана${mm ? ' на ' + esc(fn(who(mm))) : ''}${post ? ` · доплата ${tg(post)} при получении` : ''}`);
     if (navFor().some(n => n.id === 'clients') && S.s !== 'clients') go('clients');
   }, frm => {
     const g = k => $(`[name="${k}"]`, frm), box = $('#items', frm);
@@ -1456,7 +1471,7 @@ function menu(btn) {
   if (!m.hidden) { m.hidden = true; return; }
   const b = btn.getBoundingClientRect();
   m.innerHTML = ME.owner || G()
-    ? `<div class="mh">Смотреть систему глазами сотрудника</div><button data-act="as" data-arg="" class="${!r.as ? 'on' : ''}">${ic('user', 16)}Владелец — все разделы</button>${STAFF().filter(s => ['mgr', 'wh', 'adm'].includes(s.role)).map(s => `<button data-act="as" data-arg="${s.id}" class="${S.as === s.id ? 'on' : ''}"><span class="avs">${ini(s)}</span>${esc(s.n)} · ${ROLES[s.role].toLowerCase()}</button>`).join('')}<div class="mh">Так вы проверите, что увидит каждый, не выходя из своего аккаунта.</div>`
+    ? `<div class="mh">Смотреть систему глазами сотрудника</div><button data-act="as" data-arg="" class="${!r.as ? 'on' : ''}">${ic('user', 16)}Владелец — все разделы</button>${STAFF().filter(s => ['team', 'mgr', 'wh', 'adm'].includes(s.role)).map(s => `<button data-act="as" data-arg="${s.id}" class="${S.as === s.id ? 'on' : ''}"><span class="avs">${ini(s)}</span>${esc(s.n)} · ${ROLES[s.role].toLowerCase()}</button>`).join('')}<div class="mh">Так вы проверите, что увидит каждый, не выходя из своего аккаунта.</div>`
     : `<div class="mh">${esc(ME.name || '')}</div><div class="mh">Вы работаете как ${esc(who(r.id).n)}. Сменить профиль может владелец в настройках.</div>`;
   m.style.top = b.bottom + 8 + 'px'; m.style.right = Math.max(8, innerWidth - b.right) + 'px';
   m.hidden = false;
@@ -1476,7 +1491,7 @@ const ACT = {
   inv: k => invModal(k),
   pp: async k => { const o = ORD().find(x => x._k === k); if (!o) return; const v = owe(o); if (await put('orders/' + k, { pp: true, paid: true, ppd: TODAY(), log: [...(o.log || []), logE('Доплата получена', tg(v))] }, 'update')) toast(`${ic('check', 16)}${esc(o.n)}: доплата ${tg(v)} получена`); },
   delpu: k => confirmBox('Удалить закуп?', 'Запись пропадёт из отчётов владельца. Используйте, если ошиблись при вводе.', 'Удалить', async () => { const p = D.purchases[k]; if (await del('purchases/' + k) && p && D.products[p.it]) await put('products/' + p.it, { st: Math.max(0, (D.products[p.it].st || 0) - (p.q || 0)) }, 'update'); }),
-  cf: f => { S.cf = f; render(); }, pf: f => { S.pf = f; render(); }, oday: d => { if (d) { S.oday = d; render(); } }, alls: () => { S.allS = !S.allS; render(); },
+  cf: f => { S.cf = f; render(); }, tmf: id => { S.tm = id || ''; render(); }, pf: f => { S.pf = f; render(); }, oday: d => { if (d) { S.oday = d; render(); } }, alls: () => { S.allS = !S.allS; render(); },
   per: p => setPer(p), chart: m => { S.chart = m; render(false); },
   allpay: () => { S.allPay = !S.allPay; render(); },
   menu: (a, el) => menu(el),
@@ -1554,7 +1569,7 @@ function tbRestore() {
 }
 function setRole(r) {
   if (!(ME.owner || G())) return;
-  const id = r === 'mgr' ? MGR()[0]?.id : r === 'wh' ? WH1()?.id : r === 'adm' ? ADM1()?.id : '';
+  const id = r === 'mgr' ? MG1()?.id : r === 'wh' ? WH1()?.id : r === 'adm' ? ADM1()?.id : '';
   if ((S.as || '') !== (id || '')) { S.as = id || ''; S.s = ''; shellKey = ''; render(false); }
 }
 async function goTo(s) {
@@ -1823,15 +1838,16 @@ const TOURS = {
   mgr: () => {
     const ch = 'Менеджер', nm = 'Асель Бекова', card = () => LC(nm);
     return [
-      { ch, live: 1, role: 'mgr', go: 'clients', per: 'today', el: () => $('#view .lead'), t: 'Раздел «Клиенты»', x: 'У менеджера одна задача — карточки клиентов. Здесь его продажи за день и за месяц, кто ещё должен доплатить и своя комиссия.' },
+      { ch, live: 1, role: 'mgr', go: 'clients', per: 'today', el: () => $('#view .lead'), t: 'Раздел «Клиенты»', x: TEAM() ? 'Аккаунт у менеджеров один на всех. Здесь продажи всех менеджеров за день и за месяц, кто ещё должен доплатить и комиссия — у каждого своя.' : 'У менеджера одна задача — карточки клиентов. Здесь его продажи за день и за месяц, кто ещё должен доплатить и своя комиссия.' },
       { ch, live: 1, el: () => $('#view .k5 .hero'), t: 'Комиссия считается сама', x: 'Комиссия — процент от суммы продаж. Каждая новая карточка клиента сразу её увеличивает.' },
       { ch, live: 1, el: () => DLG() || $('#view .lead [data-act="new"]'), t: 'Новый клиент', x: 'Клиент из эфира готов купить — «Новый клиент». Вписываем имя, телефон и с какого эфира он пришёл — эфир подставляется по времени.',
         do: async () => { await tap(() => $('#view .lead [data-act="new"]')); await typeIn('n', nm); await typeIn('ph', '+7 707 555 12 34'); await pickIn('src', 0); } },
+      ...(TEAM() ? [{ ch, live: 1, el: () => $('#modal .mmw') || DLG(), t: 'Кто закрыл сделку', x: 'Аккаунт общий, поэтому в каждой карточке менеджер выбирает своё имя. Продажа и комиссия запишутся на него. Не выбрали — карточка не сохранится.', do: async () => { await tap(() => $$('#modal [data-mm]')[1]); } }] : []),
       { ch, live: 1, el: () => $('#modal #items')?.closest('.fl') || DLG(), t: 'Товары из ассортимента', x: 'Выбираем товар из списка и количество. «Ещё товар» — второй, третий. Сумма считается по ценам сама, при скидке её можно поправить.',
         do: async () => { await pickIn('it0', 2); await tap(() => $('#modal #addit')); const s = await need(() => $$('#modal .irow select')[1]); if (s) await pickIn(s.name, 5); await point($('#modal [name="sum"]')); await tw(600); } },
       { ch, live: 1, el: () => $('#modal [name="gift"]')?.closest('.fl') || DLG(), t: 'Подарок клиенту', x: 'Клиент выбирает себе подарок к заказу — отмечаем, какой. Склад увидит его в карточке и положит в посылку, владелец — сколько каких подарков ушло.', do: async () => { await pickIn('gift', 2); } },
       { ch, live: 1, el: () => $('#modal [name="city"]')?.closest('.fl') || DLG(), t: 'Город, адрес и доставка', x: 'Куда доставить: город и точный адрес. По ' + CITY0 + ' доставка бесплатная — везут ребята со склада. В другой город выбираете, кто оплачивает доставку: мы за свой счёт или клиент при получении.', do: async () => { await pickIn('city', 2); await typeIn('adr', 'пр. Мангилик Ел, 55, кв. 12'); await tap(() => $('#modal [data-dp="cl"]')); await tw(500); await tap(() => $('#modal [data-dp="we"]')); } },
-      { ch, live: 1, el: () => { const a = ['.seg', '.pbank', '.pmode', '.prepay'].map(q => $('#modal ' + q)).filter(e => e && e.offsetParent).map(e => e.closest('.fl') || e); return a.length ? a : DLG(); }, t: 'Как оплатил клиент', x: 'Сначала способ: наличные, Kaspi, Halyk, Freedom, Forte, другой банк или рассрочка с банком и сроком. Потом сколько оплатил: 100%, предоплата или всё при получении. Остаток считается сам.',
+      { ch, live: 1, el: () => { const a = ['.seg:has([data-pay])', '.pbank', '.pmode', '.prepay'].map(q => $('#modal ' + q)).filter(e => e && e.offsetParent).map(e => e.closest('.fl') || e); return a.length ? a : DLG(); }, t: 'Как оплатил клиент', x: 'Сначала способ: наличные, Kaspi, Halyk, Freedom, Forte, другой банк или рассрочка с банком и сроком. Потом сколько оплатил: 100%, предоплата или всё при получении. Остаток считается сам.',
         do: async () => { await tap(() => $('#modal [data-pay="Halyk Bank"]')); await tap(() => $('#modal [data-pmode="pre"]')); await setNum(await need(() => $('#modal [name="pre"]')), 50000); await point($('#modal #calc')); await tw(900); } },
       { ch, live: 1, el: () => DLG() || card(), t: 'Готово', x: '«Готово» — карточка клиента появилась в списке, а владелец сразу видит новую продажу у себя.', do: async () => { await tap(() => $('#sbm')); } },
       { ch, live: 1, el: card, t: 'Карточка в списке', x: 'В карточке видно, что купил клиент, какой подарок выбрал, на какую сумму, через какой банк оплатил, была ли предоплата и сколько осталось доплатить при получении.' },

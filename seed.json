@@ -106,6 +106,13 @@
     "11:00",
     "13:30",
     "19:00"
+   ],
+   "gifts": [
+    "Разделочная доска",
+    "Набор ножей",
+    "Прихватки и полотенце",
+    "Половник и лопатка",
+    "Контейнеры для специй"
    ]
   }
  },
@@ -349,7 +356,8 @@
    "shT": "17:44",
    "pre": 29900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Прихватки и полотенце"
   },
   "o2747": {
    "demo": true,
@@ -396,7 +404,8 @@
    "post": 39900,
    "pmode": "cod",
    "pp": true,
-   "ppd": "2026-12-14"
+   "ppd": "2026-12-14",
+   "gift": "Прихватки и полотенце"
   },
   "o2744": {
    "demo": true,
@@ -435,7 +444,8 @@
    "shT": "16:00",
    "pre": 19900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Половник и лопатка"
   },
   "o2745": {
    "demo": true,
@@ -474,7 +484,8 @@
    "shT": "14:07",
    "pre": 27900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   },
   "o2742": {
    "demo": true,
@@ -521,7 +532,8 @@
    "post": 0,
    "bank": "Kaspi",
    "term": 24,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Прихватки и полотенце"
   },
   "o2748": {
    "demo": true,
@@ -568,7 +580,8 @@
    "pre": 69900,
    "post": 0,
    "bank": "Jusan Bank",
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   },
   "o2746": {
    "demo": true,
@@ -621,7 +634,8 @@
    "post": 49800,
    "pmode": "pre",
    "pp": true,
-   "ppd": "2026-12-16"
+   "ppd": "2026-12-16",
+   "gift": "Разделочная доска"
   },
   "o2749": {
    "demo": true,
@@ -669,7 +683,8 @@
    "post": 45800,
    "pmode": "pre",
    "pp": true,
-   "ppd": "2026-12-16"
+   "ppd": "2026-12-16",
+   "gift": "Набор ножей"
   },
   "o2743": {
    "demo": true,
@@ -721,7 +736,8 @@
    "post": 41800,
    "pmode": "pre",
    "pp": true,
-   "ppd": "2026-12-16"
+   "ppd": "2026-12-16",
+   "gift": "Контейнеры для специй"
   },
   "o2750": {
    "demo": true,
@@ -765,7 +781,8 @@
    "shT": "13:56",
    "pre": 80800,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Прихватки и полотенце"
   },
   "o2751": {
    "demo": true,
@@ -810,7 +827,8 @@
    "shT": "14:28",
    "pre": 39800,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   },
   "o2752": {
    "demo": true,
@@ -849,7 +867,8 @@
    "shT": "15:45",
    "pre": 0,
    "post": 27900,
-   "pmode": "cod"
+   "pmode": "cod",
+   "gift": "Разделочная доска"
   },
   "o2753": {
    "demo": true,
@@ -888,7 +907,8 @@
    "shT": "16:39",
    "pre": 15000,
    "post": 39900,
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Набор ножей"
   },
   "o2754": {
    "demo": true,
@@ -927,7 +947,8 @@
    "shT": "10:30",
    "pre": 37900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2755": {
    "demo": true,
@@ -973,7 +994,8 @@
    "shT": "10:43",
    "pre": 54900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Набор ножей"
   },
   "o2756": {
    "demo": true,
@@ -1012,7 +1034,8 @@
    "shT": "10:56",
    "pre": 30000,
    "post": 31800,
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Прихватки и полотенце"
   },
   "o2757": {
    "demo": true,
@@ -1053,7 +1076,8 @@
    "post": 0,
    "bank": "Freedom Bank",
    "term": 24,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2758": {
    "demo": true,
@@ -1092,7 +1116,8 @@
    "shT": "11:22",
    "pre": 10000,
    "post": 19900,
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Разделочная доска"
   },
   "o2759": {
    "demo": true,
@@ -1132,7 +1157,8 @@
    "shT": "11:35",
    "pre": 14900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2760": {
    "demo": true,
@@ -1173,7 +1199,8 @@
    "post": 0,
    "bank": "Kaspi",
    "term": 24,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   },
   "o2761": {
    "demo": true,
@@ -1212,7 +1239,8 @@
    "shT": "12:13",
    "pre": 39900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Половник и лопатка"
   },
   "o2762": {
    "demo": true,
@@ -1251,7 +1279,8 @@
    "shT": "12:26",
    "pre": 59800,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2763": {
    "demo": true,
@@ -1292,7 +1321,8 @@
    "pre": 34900,
    "post": 0,
    "bank": "Halyk Bank",
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Половник и лопатка"
   },
   "o2764": {
    "demo": true,
@@ -1331,7 +1361,8 @@
    "shT": "12:52",
    "pre": 10000,
    "post": 29900,
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Разделочная доска"
   },
   "o2765": {
    "demo": true,
@@ -1375,7 +1406,8 @@
    "shT": "13:05",
    "pre": 59800,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Прихватки и полотенце"
   },
   "o2766": {
    "demo": true,
@@ -1414,7 +1446,8 @@
    "shT": "13:18",
    "pre": 10000,
    "post": 15800,
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Разделочная доска"
   },
   "o2774": {
    "demo": true,
@@ -1458,7 +1491,8 @@
    "post": 0,
    "bank": "Kaspi",
    "term": 3,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2767": {
    "demo": true,
@@ -1497,7 +1531,8 @@
    "shT": "13:31",
    "pre": 69900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   },
   "o2775": {
    "demo": true,
@@ -1537,7 +1572,8 @@
    "post": 0,
    "bank": "Kaspi",
    "term": 24,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2776": {
    "demo": true,
@@ -1575,7 +1611,8 @@
    "shT": "13:20",
    "pre": 24900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2768": {
    "demo": true,
@@ -1615,7 +1652,8 @@
    "pre": 14900,
    "post": 0,
    "bank": "ForteBank",
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Без подарка"
   },
   "o2777": {
    "demo": true,
@@ -1653,7 +1691,8 @@
    "shT": "13:26",
    "pre": 25800,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   },
   "o2778": {
    "demo": true,
@@ -1699,7 +1738,8 @@
    "post": 0,
    "bank": "Kaspi",
    "term": 12,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2769": {
    "demo": true,
@@ -1738,7 +1778,8 @@
    "shT": "13:57",
    "pre": 40900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Без подарка"
   },
   "o2779": {
    "demo": true,
@@ -1780,7 +1821,8 @@
    "shT": "13:37",
    "pre": 25000,
    "post": 25800,
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Набор ножей"
   },
   "o2780": {
    "demo": true,
@@ -1818,7 +1860,8 @@
    "shT": "13:31",
    "pre": 10000,
    "post": 24900,
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Прихватки и полотенце"
   },
   "o2781": {
    "demo": true,
@@ -1858,7 +1901,8 @@
    "post": 0,
    "bank": "Home Credit Bank",
    "term": 12,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Разделочная доска"
   },
   "o2783": {
    "demo": true,
@@ -1895,7 +1939,8 @@
    "shT": "13:20",
    "pre": 54900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   },
   "o2782": {
    "demo": true,
@@ -1934,7 +1979,8 @@
    "shT": "13:51",
    "pre": 69900,
    "post": 0,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Прихватки и полотенце"
   },
   "o2784": {
    "demo": true,
@@ -1971,7 +2017,8 @@
    "pre": 10000,
    "post": 15800,
    "bank": "Halyk Bank",
-   "pmode": "pre"
+   "pmode": "pre",
+   "gift": "Без подарка"
   },
   "o2785": {
    "demo": true,
@@ -2010,7 +2057,8 @@
    "post": 0,
    "bank": "Halyk Bank",
    "term": 12,
-   "pmode": "full"
+   "pmode": "full",
+   "gift": "Контейнеры для специй"
   }
  },
  "purchases": {

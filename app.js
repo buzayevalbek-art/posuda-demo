@@ -65,6 +65,7 @@ const I = {
   live: '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5"/>',
   cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h3l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
   card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
   note: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -120,7 +121,9 @@ const CATS = [
 ];
 const PNL = Object.fromEntries(CATS);
 const ROLES = { mgr: 'Менеджер', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
-const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups: [], live: [] };
+const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups: [], live: [], gifts: ['Разделочная доска', 'Набор ножей', 'Прихватки и полотенце', 'Половник и лопатка', 'Контейнеры для специй'] };
+const NOG = 'Без подарка';
+const giftOpts = () => [...(SET().gifts || []), NOG];
 
 /* ===== Данные ===== */
 const COLS = ['products', 'orders', 'purchases', 'expenses', 'adjust', 'history', 'months', 'access', 'requests'];
@@ -460,7 +463,7 @@ const VIEWS = {
     const P = per(), q = S.oq.trim().toLowerCase(), all = SALES(P.a, P.b);
     const rev = sum(all.map(o => o.sum || 0)), n = all.length, u = sum(all.map(qty)), wait = all.filter(o => owe(o) > 0), ow = sum(wait.map(owe));
     const by = k => { const r = {}; all.forEach(o => { const x = k(o); r[x] = r[x] || { n: 0, v: 0 }; r[x].n++; r[x].v += o.sum || 0; }); return Object.entries(r).map(([l, x]) => ({ l: esc(l), v: x.v, s: `${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')} · ${pc(rev ? x.v / rev * 100 : 0)}` })).sort((a, b) => b.v - a.v); };
-    const pays = payRows(all, rev), srcs = by(o => srcN(o.src) || 'Не указано'), first = memo('fs', () => ORD().filter(isSale).map(sday).sort()[0]);
+    const pays = payRows(all, rev), srcs = by(o => srcN(o.src) || 'Не указано'), gifts = (() => { const r = {}; all.forEach(o => { const g = o.gift || 'Не указан'; r[g] = (r[g] || 0) + 1; }); return Object.entries(r).map(([l, v]) => ({ l: esc(l), v, f: v => `${v}\u00a0шт`, s: pc(n ? v / n * 100 : 0) })).sort((a, b) => b.v - a.v); })(), first = memo('fs', () => ORD().filter(isSale).map(sday).sort()[0]);
     const pfOk = o => { const P = pinfo(o); return S.pf === 'all' || (S.pf === 'wait' ? owe(o) > 0 : S.pf === 'inst' ? P.m === 'Рассрочка' : P.mode === S.pf && P.m !== 'Рассрочка'); };
     const f = o => pfOk(o) && (!q || [o.n, o.ph, o.city, o.adr, String(o.no)].some(x => String(x || '').toLowerCase().includes(q)));
     const list = all.filter(f), lim = S.allS ? list.length : 24;
@@ -476,6 +479,7 @@ const VIEWS = {
       <div class="card"><div class="ch"><div><h3>Предоплаты и остатки</h3><div class="sub">${P.ll} · ${n} ${plw(n, 'клиент', 'клиента', 'клиентов')}</div></div></div>${payBox(all)}</div>
       <div class="stk"><div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div></div>${hbars(pays, pays[0]?.v)}</div>
       <div class="card"><div class="ch"><div><h3>Откуда клиенты</h3><div class="sub">С какого TikTok эфира или откуда ещё</div></div></div>${hbars(srcs, srcs[0]?.v)}</div>
+      <div class="card"><div class="ch"><div><h3>Какие подарки выбирают</h3><div class="sub">Сколько подарков отдать за период</div></div></div>${hbars(gifts, gifts[0]?.v)}</div>
       ${mg.length < 2 ? '' : `<div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div></div>${mg.map(x => `<div class="li"><span class="av">${ini(x.m)}</span><div class="tx"><b>${esc(fn(x.m))}</b><span>${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(x.v * cmr(x.m.id))}</span></div><div class="am">${tg(x.v)}</div></div>`).join('')}</div>`}</div>
     </div>
     <div class="tools"><div class="chips">${[['all', 'Все'], ['full', 'Оплачено 100%'], ['pre', 'Предоплата'], ['cod', 'При получении'], ['inst', 'Рассрочка'], ['wait', 'Ждём доплату']].map(([k, l]) => chip(S.pf === k, 'pf', k, l)).join('')}</div><div class="sp"></div>
@@ -591,7 +595,8 @@ const VIEWS = {
         <div class="cities">${s.cities.map((c, i) => `<button class="cty" data-act="city" data-arg="${i}"><span>${esc(c.n)}</span><b>${tg(c.c)}</b></button>`).join('')}</div></div>
       <div class="card"><div class="ch"><div><h3>Постоянные расходы и план</h3><div class="sub">Участвуют в расчёте чистой прибыли каждого дня</div></div><button class="mini" data-act="fixed">${ic('edit', 14)}Изменить</button></div>
         <div class="facts f2" style="margin-top:0"><div>Аренда в месяц<b>${tg(s.rent)}</b></div><div>Оклады в месяц<b>${tg(salM())}</b></div><div>Упаковка на заказ<b>${tg(s.pack)}</b></div><div>Комиссия Kaspi / банка<b>${pc(s.ck)}</b></div><div>План выручки на месяц<b>${s.plan ? big(s.plan) : 'не задан'}</b></div><div>Время эфиров<b>${esc((s.live || []).join(', ') || '—')}</b></div></div>
-        <div class="ch" style="margin:16px 0 8px"><h3>Поставщики</h3></div><p class="sub" style="margin:0">${esc(s.sups.join(' · ') || 'не указаны')}</p></div>
+        <div class="ch" style="margin:16px 0 8px"><h3>Поставщики</h3></div><p class="sub" style="margin:0">${esc(s.sups.join(' · ') || 'не указаны')}</p>
+        <div class="ch" style="margin:16px 0 8px"><h3>Подарки на выбор</h3></div><p class="sub" style="margin:0">${esc((s.gifts || []).join(' · ') || 'не указаны')} · ${NOG}</p></div>
     </div>`;
   }
 };
@@ -610,6 +615,7 @@ function ccard(o) {
     <div class="meta">${ic('phone', 13)}${esc(o.ph)}</div>
     <div class="meta">${ic('pin', 13)}${esc(o.city || '')}${o.adr ? ', ' + esc(o.adr) : ''}</div>
     <div class="pkl">${its(o).map(x => { const p = prod(x.it); return `<div class="it">${pi(p, 's')}<div class="nm"><b>${esc(p.n)}</b></div><b class="qn">× ${x.q}</b></div>`; }).join('')}</div>
+    ${o.gift ? `<div class="meta gift">${ic('gift', 13)}<span>Подарок: <b>${esc(o.gift)}</b></span></div>` : ''}
     <div class="cf"><b class="sum">${tg(o.sum || 0)}</b>${payB(o)}</div>
     <div class="meta pay">${ic('card', 13)}<span>${payLine(o)}</span></div>
     ${ow ? `<div class="meta warn-t">${ic('alert', 13)}<span>Доплата при получении: <b>${tg(ow)}</b></span></div>` : ''}
@@ -953,6 +959,7 @@ function orderForm(o) {
     { k: 'ph', l: 'Телефон', v: o?.ph || '+7 ', t: 'tel', req: 1 },
     { k: 'src', l: 'Откуда пришёл: какой TikTok эфир', t: 'select', o: o?.src && !srcOpts().includes(srcN(o.src)) ? [srcN(o.src), ...srcOpts()] : srcOpts(), v: srcN(o?.src) || srcNow(), w: 1, h2: 'Эфир подставляется по текущему времени — поменяйте, если клиент из другого' },
     { t: 'html', h: `<div class="fl full"><span>Что заказывает</span><div id="items">${items.map((x, i) => row(x, i, items.length)).join('')}</div><button type="button" class="mini" id="addit" style="justify-self:start">${ic('plus', 14)}Ещё товар</button></div>` },
+    { k: 'gift', l: 'Подарок, который выбрал клиент', t: 'select', o: [['', '— выберите подарок —'], ...(o?.gift && !giftOpts().includes(o.gift) ? [o.gift] : []), ...giftOpts()].map(x => Array.isArray(x) ? x : [x, x]), v: o?.gift || '', req: 1, w: 1 },
     { k: 'sum', l: 'Сумма заказа, ₸', t: 'number', v: o?.sum ?? '', h2: 'Считается по ценам, можно изменить при скидке', w: 1 },
     { k: 'city', l: 'Город', t: 'select', o: SET().cities.map(c => c.n), v: city },
     { k: 'dlc', l: 'Стоимость доставки, ₸', t: 'number', v: o ? (o.dl ?? DLV(city)) : DLV(city), h2: 'Подставляется по городу, можно изменить' },
@@ -972,9 +979,9 @@ function orderForm(o) {
     if (mode === 'pre' && !pre) { toast(`${ic('alert', 16)}Укажите предоплату`); return false; }
     if (mode === 'pre' && pre >= s) { mode = 'full'; pre = s; }
     const post = s - pre, bank = tb ? d.pay : pm === 'Банк' ? d.bank : pm === 'Рассрочка' ? d.rbank : null, term = pm === 'Рассрочка' ? +d.term : null;
-    const base = { n: d.n.trim(), ph, src: d.src, items: merged, sum: s, city: d.city, adr: d.adr.trim(), dl: d.dlc === '' || d.dlc == null ? DLV(d.city) : Math.max(0, Math.round(+d.dlc || 0)), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
+    const base = { n: d.n.trim(), ph, src: d.src, items: merged, gift: d.gift || null, sum: s, city: d.city, adr: d.adr.trim(), dl: d.dlc === '' || d.dlc == null ? DLV(d.city) : Math.max(0, Math.round(+d.dlc || 0)), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
     const pl = pm === 'Банк' ? `${bank}, карта` : pm === 'Рассрочка' ? `рассрочка ${bank}, ${term} мес` : pm;
-    const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`}`;
+    const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')}${d.gift && d.gift !== NOG ? ' + подарок: ' + d.gift : ''} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`}`;
     if (o) {
       if (!await put('orders/' + o._k, { ...base, log: [...(o.log || []), logE('Карточка изменена', what)] }, 'update')) return false;
       toast(`${ic('check', 16)}Карточка «${esc(base.n)}» сохранена`); return;
@@ -1114,7 +1121,7 @@ function orderModal(k, re) {
   const items = its(o).length ? `<div class="pkl big">${its(o).map(x => { const p = prod(x.it); return `<div class="it">${pi(p, 's')}<div class="nm"><b>${esc(p.n)}</b><span>${tg(p.p)} × ${x.q}</span></div><b class="qn">${tg(p.p * x.q)}</b></div>`; }).join('')}<div class="it tot"><div class="nm"><b>Итого к оплате</b><span>${qty(o)} шт</span></div><b class="qn">${tg(o.sum || 0)}</b></div></div>` : '';
   const payF = `<div>Способ оплаты<b>${esc(payL(o))}</b></div><div>Оплата<b class="${ow ? 'warn-t' : 'good-t'}">${P.m === 'Рассрочка' ? 'Банк перечислил 100%' : P.mode === 'full' ? 'Оплачено 100%' : P.mode === 'pre' ? 'Предоплата' : 'При получении'}</b></div>`
     + (P.mode !== 'full' ? `<div>Оплачено сейчас<b>${tg(P.pre)}</b></div><div>При получении<b class="${ow ? 'warn-t' : 'good-t'}">${tg(P.rest)}${ow ? ' · ждём' : ' · получено'}</b></div>` : '');
-  const facts = `<div>Телефон<b>${tel}</b></div><div>Город<b>${esc(o.city || '—')}</b></div><div>Адрес<b>${esc(o.adr || '—')}</b></div><div>Стоимость доставки<b>${tg(o.dl ?? DLV(o.city))}</b></div>${payF}<div>Откуда пришёл<b>${esc(srcN(o.src) || '—')}</b></div><div>Менеджер<b>${esc(fn(who(o.m)))}${own ? ' · ' + tg((o.sum || 0) * cmr(o.m)) : ''}</b></div><div>Дата<b>${dS(sday(o))}, ${o.shT || o.t || ''}</b></div>${net !== null ? `<div>Прибыль с заказа<b class="${net >= 0 ? 'good-t' : 'bad-t'}">${tg(net)}</b></div>` : ''}`;
+  const facts = `<div>Телефон<b>${tel}</b></div><div>Город<b>${esc(o.city || '—')}</b></div><div>Адрес<b>${esc(o.adr || '—')}</b></div><div>Подарок<b>${esc(o.gift || '—')}</b></div><div>Стоимость доставки<b>${tg(o.dl ?? DLV(o.city))}</b></div>${payF}<div>Откуда пришёл<b>${esc(srcN(o.src) || '—')}</b></div><div>Менеджер<b>${esc(fn(who(o.m)))}${own ? ' · ' + tg((o.sum || 0) * cmr(o.m)) : ''}</b></div><div>Дата<b>${dS(sday(o))}, ${o.shT || o.t || ''}</b></div>${net !== null ? `<div>Прибыль с заказа<b class="${net >= 0 ? 'good-t' : 'bad-t'}">${tg(net)}</b></div>` : ''}`;
   const btns = [];
   if (r === 'mgr' && sale) btns.push(`<button class="btn ghost" data-act="edit" data-arg="${o._k}">${ic('edit', 16)}Изменить</button>`);
   if (r === 'mgr' && ow) btns.push(`<button class="btn" data-act="pp" data-arg="${o._k}">${ic('check', 16)}Доплата получена</button>`);
@@ -1182,8 +1189,9 @@ function fixedForm() {
     { k: 'pack', l: 'Упаковка на один заказ, ₸', t: 'number', v: s.pack },
     { k: 'ck', l: 'Комиссия Kaspi / банка, %', t: 'number', v: s.ck, step: .01 },
     { k: 'live', l: 'Время эфиров через запятую', v: (s.live || []).join(', '), w: 1, ph: '11:00, 13:30, 19:00' },
-    { k: 'sups', l: 'Поставщики, каждый с новой строки', t: 'area', v: s.sups.join('\n'), w: 1 }
-  ], d => saveSet({ rent: Math.round(+d.rent || 0), plan: Math.round(+d.plan || 0), pack: Math.round(+d.pack || 0), ck: +d.ck || 0, live: d.live.split(',').map(x => x.trim()).filter(x => /^\d{1,2}:\d{2}$/.test(x)).map(x => x.padStart(5, '0')).sort(), sups: d.sups.split('\n').map(x => x.trim()).filter(Boolean) }));
+    { k: 'sups', l: 'Поставщики, каждый с новой строки', t: 'area', v: s.sups.join('\n'), w: 1 },
+    { k: 'gifts', l: 'Подарки на выбор клиенту, каждый с новой строки', t: 'area', v: (s.gifts || []).join('\n'), w: 1 }
+  ], d => saveSet({ rent: Math.round(+d.rent || 0), plan: Math.round(+d.plan || 0), pack: Math.round(+d.pack || 0), ck: +d.ck || 0, live: d.live.split(',').map(x => x.trim()).filter(x => /^\d{1,2}:\d{2}$/.test(x)).map(x => x.padStart(5, '0')).sort(), sups: d.sups.split('\n').map(x => x.trim()).filter(Boolean), gifts: d.gifts.split('\n').map(x => x.trim()).filter(x => x && x !== NOG) }));
 }
 function confirmBox(title, text, btn, fnc) {
   lastFocus = document.activeElement; SH = null;
@@ -1555,11 +1563,12 @@ const TOURS = {
         do: async () => { await tap(() => $('#view .lead [data-act="new"]')); await typeIn('n', nm); await typeIn('ph', '+7 707 555 12 34'); await pickIn('src', 0); } },
       { ch, live: 1, el: () => $('#modal #items')?.closest('.fl') || DLG(), t: 'Товары из ассортимента', x: 'Выбираем товар из списка и количество. «Ещё товар» — второй, третий. Сумма считается по ценам сама, при скидке её можно поправить.',
         do: async () => { await pickIn('it0', 2); await tap(() => $('#modal #addit')); const s = await need(() => $$('#modal .irow select')[1]); if (s) await pickIn(s.name, 5); await point($('#modal [name="sum"]')); await tw(600); } },
+      { ch, live: 1, el: () => $('#modal [name="gift"]')?.closest('.fl') || DLG(), t: 'Подарок клиенту', x: 'Клиент выбирает себе подарок к заказу — отмечаем, какой. Склад увидит его в карточке и положит в посылку, владелец — сколько каких подарков ушло.', do: async () => { await pickIn('gift', 2); } },
       { ch, live: 1, el: () => $('#modal [name="city"]')?.closest('.fl') || DLG(), t: 'Город и адрес', x: 'Куда доставить: город и точный адрес.', do: async () => { await pickIn('city', 2); await typeIn('adr', 'пр. Мангилик Ел, 55, кв. 12'); } },
       { ch, live: 1, el: () => { const a = ['.seg', '.pbank', '.pmode', '.prepay'].map(q => $('#modal ' + q)).filter(e => e && e.offsetParent).map(e => e.closest('.fl') || e); return a.length ? a : DLG(); }, t: 'Как оплатил клиент', x: 'Сначала способ: наличные, Kaspi, Halyk, Freedom, Forte, другой банк или рассрочка с банком и сроком. Потом сколько оплатил: 100%, предоплата или всё при получении. Остаток считается сам.',
         do: async () => { await tap(() => $('#modal [data-pay="Halyk Bank"]')); await tap(() => $('#modal [data-pmode="pre"]')); await setNum(await need(() => $('#modal [name="pre"]')), 50000); await point($('#modal #calc')); await tw(900); } },
       { ch, live: 1, el: () => DLG() || card(), t: 'Готово', x: '«Готово» — карточка клиента появилась в списке, а владелец сразу видит новую продажу у себя.', do: async () => { await tap(() => $('#sbm')); } },
-      { ch, live: 1, el: card, t: 'Карточка в списке', x: 'В карточке видно, что купил клиент, на какую сумму, через какой банк оплатил, была ли предоплата и сколько осталось доплатить при получении.' },
+      { ch, live: 1, el: card, t: 'Карточка в списке', x: 'В карточке видно, что купил клиент, какой подарок выбрал, на какую сумму, через какой банк оплатил, была ли предоплата и сколько осталось доплатить при получении.' },
       { ch, live: 1, el: card, t: 'Клиент получил и доплатил', x: 'Когда клиент заплатил остаток — «Доплата получена». Долг пропадёт и у менеджера, и у владельца.', do: async () => { await tap(() => card()?.querySelector('[data-act="pp"]')); } },
       { ch, live: 1, el: () => DLG() || card(), t: 'Вся информация о клиенте', x: 'Нажмите на карточку — откроется всё: телефон, адрес, товары, оплата и история. Ошиблись — «Изменить».', do: async () => { await tap(card); } }
     ];

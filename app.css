@@ -677,3 +677,8 @@ html[data-role="owner"] :is([data-act="new"],[data-act="edit"],[data-act="pp"],[
 .stk{display:grid;gap:14px;align-content:start;min-width:0}
 /* Способ оплаты: 7 кнопок, «Рассрочка» на две ячейки — ряды без дыр */
 .seg[aria-label="Способ оплаты"] .chip:last-child{grid-column:span 2}
+/* Подарок в карточке клиента */
+.lc .meta.gift{color:var(--ink);font-size:13px;flex-wrap:nowrap;align-items:flex-start}
+.lc .meta.gift svg{flex:none;margin-top:2px;color:var(--acc-t)}
+.lc .meta.gift>span{flex:1;line-height:1.4}
+.lc .meta.gift b{font-weight:600}

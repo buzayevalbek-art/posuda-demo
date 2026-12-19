@@ -671,3 +671,9 @@ html[data-role="owner"] :is([data-act="new"],[data-act="edit"],[data-act="pp"],[
 .pbx .pr>em{grid-area:v;justify-self:end;font-style:normal;font-size:15px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pbx .pr.tot{margin-top:6px;background:var(--card2);border:0;border-radius:var(--rs);padding:12px 14px}
 .pbx .pr.tot.warn>em{color:var(--warn-t,var(--warn))}
+
+/* Карточки не растягиваются до соседней: без пустых белых мест */
+.grid.gtop{align-items:start}
+.stk{display:grid;gap:14px;align-content:start;min-width:0}
+/* Способ оплаты: 7 кнопок, «Рассрочка» на две ячейки — ряды без дыр */
+.seg[aria-label="Способ оплаты"] .chip:last-child{grid-column:span 2}

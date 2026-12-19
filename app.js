@@ -105,10 +105,12 @@ const RBANKS = ['Kaspi', 'Halyk Bank', 'Home Credit Bank', 'Freedom Bank', 'Fort
 const TERMS = [3, 6, 12, 24];
 const PMODE = [['full', 'Оплачено 100%'], ['pre', 'Предоплата'], ['cod', 'При получении']];
 const PAYOLD = { 'Kaspi перевод': 'Kaspi', 'Наличные курьеру': 'Наличные', 'Карта / терминал': 'Банк', 'Карта / банк': 'Банк' };
-const SRC = ['Instagram', 'WhatsApp', 'Повторный клиент', 'По рекомендации', 'Другое'];
+const SRC = ['Повторный клиент', 'Instagram', 'WhatsApp', 'По рекомендации', 'Другое'];
+/* Старые записи «Эфир 11:00» показываем как «TikTok эфир 11:00» */
+const srcN = x => x && /^Эфир/.test(x) ? 'TikTok эфир' + x.slice(4) : x;
 /* Откуда клиент: сначала эфиры по времени из настроек, потом другие источники. По умолчанию — последний начавшийся эфир */
-const srcOpts = () => [...(SET().live || []).map(x => 'Эфир ' + x), 'Эфир (другое время)', ...SRC];
-const srcNow = () => { const t = hm(), l = (SET().live || []).filter(x => x <= t).pop() || (SET().live || [])[0]; return l ? 'Эфир ' + l : srcOpts()[0]; };
+const srcOpts = () => [...(SET().live || []).map(x => 'TikTok эфир ' + x), 'TikTok эфир (другое время)', ...SRC];
+const srcNow = () => { const t = hm(), l = (SET().live || []).filter(x => x <= t).pop() || (SET().live || [])[0]; return l ? 'TikTok эфир ' + l : srcOpts()[0]; };
 const WEXP = 'Склад: мелочи';
 const SVC = ['Курьер по городу', 'Транспортная компания', 'Казпочта', 'Самовывоз'];
 /* Статьи расходов. pnl: попадает в прибыль дня. Аренда, зарплата и упаковка уже распределены по дням — платёж идёт в выплаты. */
@@ -159,6 +161,10 @@ const pcalc = o => {
   return { m, bank: o.bank || '', term: +o.term || 0, mode, pre, rest: s - pre };
 };
 /* Короткое название способа: Kaspi, Halyk Bank, Наличные, Рассрочка Kaspi */
+const TOPB = ['Halyk Bank', 'Freedom Bank', 'ForteBank'], PAYG = ['Kaspi', ...TOPB, 'Наличные', 'Рассрочка'];
+const payG = o => { const P = pinfo(o); return P.m === 'Банк' ? (TOPB.includes(P.bank) ? P.bank : 'Другие банки') : P.m; };
+const payRows = (a, tt) => { const r = {}; PAYG.forEach(k => r[k] = { n: 0, v: 0 }); a.forEach(o => { const k = payG(o); r[k] = r[k] || { n: 0, v: 0 }; r[k].n++; r[k].v += o.sum || 0; });
+  return Object.entries(r).map(([l, x], i) => ({ l: esc(l), v: x.v, i, s: x.n ? `${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')} · ${pc(tt ? x.v / tt * 100 : 0)}` : 'нет продаж' })).sort((a, b) => b.v - a.v || a.i - b.i); };
 const payN = o => { const P = pinfo(o); return P.m === 'Банк' ? (P.bank || 'Карта банка') : P.m === 'Рассрочка' ? `Рассрочка${P.bank ? ' ' + P.bank : ''}` : P.m; };
 /* Полное: Halyk Bank · карта, Рассрочка Kaspi · 12 мес */
 const payL = o => { const P = pinfo(o); return P.m === 'Банк' ? `${P.bank || 'Банк'} · карта` : P.m === 'Рассрочка' ? `Рассрочка ${P.bank || ''}${P.term ? ` · ${P.term}\u00a0мес` : ''}` : P.m; };
@@ -357,7 +363,7 @@ const funnel = steps => {
   return `<div class="fn">${steps.map((s, i) => `<div class="fr"><div class="t"><span>${s.l}</span><b>${num(s.v)}</b></div><div class="trk"><i style="width:${Math.max(2, s.v / mx * 100)}%;--d:${i};opacity:${1 - i * 0.16}"></i></div>${i ? `<div class="cv">${steps[i - 1].v ? pc(s.v / steps[i - 1].v * 100) : 0} от предыдущего шага</div>` : ''}</div>`).join('')}</div>`;
 };
 const ring = (p, sz = 46) => { const r = 18, C = 2 * Math.PI * r; return `<svg class="ring" width="${sz}" height="${sz}" viewBox="0 0 46 46" aria-hidden="true"><circle class="bg" cx="23" cy="23" r="${r}" fill="none" stroke-width="5"/><circle class="fg" cx="23" cy="23" r="${r}" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C * Math.min(p || 0, 100) / 100} ${C}" transform="rotate(-90 23 23)"/><text x="23" y="27" text-anchor="middle">${Math.round(p || 0)}%</text></svg>`; };
-const hbars = (rows, max) => rows.length ? `<div class="hb">${rows.map((r, i) => `<div class="hr"><span class="n">${r.l}</span><div class="trk"><i style="width:${Math.max(1.5, r.v / (max || 1) * 100)}%;--d:${i};${r.c ? 'background:' + r.c : ''}"></i></div><span class="val">${r.f ? r.f(r.v) : tg(r.v)}${r.s ? `<small>${r.s}</small>` : ''}</span></div>`).join('')}</div>` : '<p class="sub">Пока нет данных</p>';
+const hbars = (rows, max) => rows.length ? `<div class="hb">${rows.map((r, i) => `<div class="hr"><span class="n">${r.l}</span><div class="trk"><i style="width:${r.v > 0 ? Math.max(1.5, r.v / (max || 1) * 100) : 0}%;--d:${i};${r.c ? 'background:' + r.c : ''}"></i></div><span class="val">${r.f ? r.f(r.v) : tg(r.v)}${r.s ? `<small>${r.s}</small>` : ''}</span></div>`).join('')}</div>` : '<p class="sub">Пока нет данных</p>';
 const legend = () => `<div class="lg"><span><i style="background:var(--c-rev)"></i>Выручка</span><span><i style="background:var(--c-prof)"></i>Чистая прибыль</span><span><i style="border:1px dashed var(--mute)"></i>Прогноз</span></div>`;
 const stB = o => badge(STG[o.st].t, STG[o.st].c);
 const empty = (t, s, i = 'check') => `<div class="li"><div class="ico good">${ic(i, 18)}</div><div class="tx"><b>${t}</b><span>${s}</span></div></div>`;
@@ -379,7 +385,7 @@ const VIEWS = {
   dash() {
     const t = TODAY(), P = per(), T = tot(P.a, P.b), TP = cmpPer(P), isT = P.a === t && P.b === t, part = dayPart();
     const n = range(P.a, P.b).length, SL = SALES(P.a, P.b), ow = sum(SL.map(owe)), wx = sum(ent('expenses').filter(e => e.c === WEXP && e.d >= P.a && e.d <= P.b).map(e => e.v || 0));
-    const pays = (() => { const r = {}; SL.forEach(o => { const k = payN(o); r[k] = r[k] || { n: 0, v: 0 }; r[k].n++; r[k].v += o.sum || 0; }); const tt = sum(SL.map(o => o.sum || 0)); return Object.entries(r).map(([l, x]) => ({ l: esc(l), v: x.v, s: `${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')} · ${pc(tt ? x.v / tt * 100 : 0)}` })).sort((a, b) => b.v - a.v); })();
+    const pays = payRows(SL, sum(SL.map(o => o.sum || 0)));
     const ex = EXL.map(([k, l]) => ({ l, v: T[k], s: T.exp ? pc(T[k] / T.exp * 100) : '' })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
     const best = MGR().map(m => ({ m, ...(T.mg[m.id] || { ord: 0, rev: 0, cm: 0 }) })).sort((a, b) => b.rev - a.rev);
     const cmpL = P.m ? 'к тем же дням прошлого месяца' : isT ? 'сравнение со вчера на это же время' : P.one ? 'к предыдущему дню' : `к предыдущим ${n} ${plw(n, 'дню', 'дням', 'дням')}`;
@@ -410,17 +416,17 @@ const VIEWS = {
           <div>Закуплено товара<b>${big(T.pu)}</b><small>склад записал закупы у поставщиков</small></div>
         </div></div>
     </div>
-    <div class="grid g3">
+    <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Куда ушли деньги</h3><div class="sub">Все расходы: ${tg(T.exp)}</div></div><a class="lnk" href="#money">Финансы ${ic('arrow', 14)}</a></div>
         ${hbars(ex, ex[0]?.v)}
         <div class="li" style="margin-top:8px"><div class="tx"><b>Чистая прибыль</b><span>выручка ${tg(T.rev)} минус все расходы</span></div><div class="am ${T.net >= 0 ? 'good-t' : 'bad-t'}">${tg(T.net)}</div></div></div>
-      <div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
+      <div class="stk"><div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
         ${hbars(pays, pays[0]?.v)}</div>
       <div class="card"><div class="ch"><div><h3>Предоплаты и остатки</h3><div class="sub">${P.ll} · ${SL.length} ${plw(SL.length, 'клиент', 'клиента', 'клиентов')}</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>${payBox(SL)}</div>
       ${MGR().length < 2 ? '' : `<div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
-        ${best.map(b => `<div class="li"><span class="av">${ini(b.m)}</span><div class="tx"><b>${esc(fn(b.m))}</b><span>${b.ord} ${plw(b.ord, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(b.cm)}</span></div><div class="am">${tg(b.rev)}<small>продано</small></div></div>`).join('')}</div>`}
+        ${best.map(b => `<div class="li"><span class="av">${ini(b.m)}</span><div class="tx"><b>${esc(fn(b.m))}</b><span>${b.ord} ${plw(b.ord, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(b.cm)}</span></div><div class="am">${tg(b.rev)}<small>продано</small></div></div>`).join('')}</div>`}</div>
     </div>
-    <div class="grid g11">
+    <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>По дням</h3><div class="sub">${P.one ? `7 дней до ${dL(P.b)}` : P.ll} · сколько заработали каждый день</div></div><a class="lnk" href="#money">Подробно ${ic('arrow', 14)}</a></div>
         <div class="scroll"><table class="tbl"><thead><tr><th>День</th><th class="r">Продаж</th><th class="r">Товара</th><th class="r">Выручка</th><th class="r">Закуп товара</th><th class="r">Расходы</th><th class="r">Чистая прибыль</th></tr></thead><tbody>
         ${(P.one ? range(addD(P.b, -6), P.b).map(dayX) : T.days).slice().reverse().map(x => `<tr class="${x.k === P.a && P.one ? 'now' : ''}"><td style="white-space:nowrap">${dS(x.k)}, ${wd(x.k)}</td><td class="r">${num(x.ord)}</td><td class="r">${num(sum(Object.values(x.it)))} шт</td><td class="r">${num(x.rev)}</td><td class="r">${num(x.pu)}</td><td class="r">${num(x.exp)}</td><td class="r"><b class="${x.net >= 0 ? 'good-t' : 'bad-t'}">${num(x.net)}</b></td></tr>`).join('')}</tbody></table></div></div>
@@ -454,7 +460,7 @@ const VIEWS = {
     const P = per(), q = S.oq.trim().toLowerCase(), all = SALES(P.a, P.b);
     const rev = sum(all.map(o => o.sum || 0)), n = all.length, u = sum(all.map(qty)), wait = all.filter(o => owe(o) > 0), ow = sum(wait.map(owe));
     const by = k => { const r = {}; all.forEach(o => { const x = k(o); r[x] = r[x] || { n: 0, v: 0 }; r[x].n++; r[x].v += o.sum || 0; }); return Object.entries(r).map(([l, x]) => ({ l: esc(l), v: x.v, s: `${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')} · ${pc(rev ? x.v / rev * 100 : 0)}` })).sort((a, b) => b.v - a.v); };
-    const pays = by(payN), srcs = by(o => o.src || 'Не указано'), first = memo('fs', () => ORD().filter(isSale).map(sday).sort()[0]);
+    const pays = payRows(all, rev), srcs = by(o => srcN(o.src) || 'Не указано'), first = memo('fs', () => ORD().filter(isSale).map(sday).sort()[0]);
     const pfOk = o => { const P = pinfo(o); return S.pf === 'all' || (S.pf === 'wait' ? owe(o) > 0 : S.pf === 'inst' ? P.m === 'Рассрочка' : P.mode === S.pf && P.m !== 'Рассрочка'); };
     const f = o => pfOk(o) && (!q || [o.n, o.ph, o.city, o.adr, String(o.no)].some(x => String(x || '').toLowerCase().includes(q)));
     const list = all.filter(f), lim = S.allS ? list.length : 24;
@@ -466,11 +472,11 @@ const VIEWS = {
       kpi('Деньги получены', rev - ow, 'big', '100% и предоплаты') +
       kpi('Ждём доплату', ow, 'tg', wait.length ? `${wait.length} ${plw(wait.length, 'клиент оплатит', 'клиента оплатят', 'клиентов оплатят')} при получении` : 'долгов нет'),
       perChips()) + `
-    <div class="grid g3">
+    <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Предоплаты и остатки</h3><div class="sub">${P.ll} · ${n} ${plw(n, 'клиент', 'клиента', 'клиентов')}</div></div></div>${payBox(all)}</div>
-      <div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div></div>${hbars(pays, pays[0]?.v)}</div>
-      <div class="card"><div class="ch"><div><h3>Откуда клиенты</h3><div class="sub">Что указал менеджер в карточке</div></div></div>${hbars(srcs, srcs[0]?.v)}</div>
-      ${mg.length < 2 ? '' : `<div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div></div>${mg.map(x => `<div class="li"><span class="av">${ini(x.m)}</span><div class="tx"><b>${esc(fn(x.m))}</b><span>${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(x.v * cmr(x.m.id))}</span></div><div class="am">${tg(x.v)}</div></div>`).join('')}</div>`}
+      <div class="stk"><div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div></div>${hbars(pays, pays[0]?.v)}</div>
+      <div class="card"><div class="ch"><div><h3>Откуда клиенты</h3><div class="sub">С какого TikTok эфира или откуда ещё</div></div></div>${hbars(srcs, srcs[0]?.v)}</div>
+      ${mg.length < 2 ? '' : `<div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div></div>${mg.map(x => `<div class="li"><span class="av">${ini(x.m)}</span><div class="tx"><b>${esc(fn(x.m))}</b><span>${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(x.v * cmr(x.m.id))}</span></div><div class="am">${tg(x.v)}</div></div>`).join('')}</div>`}</div>
     </div>
     <div class="tools"><div class="chips">${[['all', 'Все'], ['full', 'Оплачено 100%'], ['pre', 'Предоплата'], ['cod', 'При получении'], ['inst', 'Рассрочка'], ['wait', 'Ждём доплату']].map(([k, l]) => chip(S.pf === k, 'pf', k, l)).join('')}</div><div class="sp"></div>
       <label class="inp s">${ic('search', 16)}<input id="oq" value="${esc(S.oq)}" placeholder="Имя, телефон, город" autocomplete="off" aria-label="Поиск клиента"></label></div>
@@ -547,7 +553,7 @@ const VIEWS = {
       kpi('Оплачено поставщикам', puM, 'big', 'закуп идёт на склад, а не в расход'), perChips()
     ) + `
     ${chartCard()}
-    <div class="grid g11">
+    <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Прибыль и убытки</h3><div class="sub">${P.ll}</div></div></div>
         <table class="tbl"><tbody>${st.map(([l, v, c]) => `<tr class="${c}"><td>${l}</td><td class="r ${c === 'tot' ? (v >= 0 ? 'good-t' : 'bad-t') : ''}">${tg(v)}</td><td class="r sub">${T.rev ? pc(Math.abs(v) / T.rev * 100) : '—'}</td></tr>`).join('')}</tbody></table>
         <p class="sub" style="margin:12px 0 0">Оклады и аренда распределяются по дням месяца, упаковка — ${tg(s.pack)} на заказ, комиссия Kaspi — ${pc(s.ck)} от выручки.</p></div>
@@ -568,7 +574,7 @@ const VIEWS = {
     const demoN = sum(['orders', 'purchases', 'expenses', 'adjust', 'history', 'months'].map(c => ent(c).filter(x => x.demo).length));
     return lead('Настройки', 'Сотрудники и их аккаунты, наборы, доставка по городам, постоянные расходы. Менять настройки может только владелец.', '') + `
     ${demoN ? `<div class="card demo"><div class="ch" style="margin:0"><div><h3>Сейчас в системе демонстрационные данные</h3><div class="sub">${demoN} записей: заказы, закупы, расходы и итоги прошлых месяцев. Когда будете готовы работать по-настоящему — удалите их. Наборы, сотрудники и города останутся.</div></div><button class="btn danger" data-act="demo">${ic('trash', 16)}Удалить демо-данные</button></div></div>` : ''}
-    <div class="grid g11">
+    <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Аккаунты</h3><div class="sub">Кто открыл систему и под каким профилем работает</div></div></div>
         ${reqs.length ? `<div class="grp-t">Ждут подтверждения</div>${reqs.map(q => `<div class="li"><span class="av">${ic('user', 18)}</span><div class="tx"><b data-uid="${esc(q._k)}">Сотрудник</b><span>просит доступ как: ${esc(who(q.staff).n)}</span></div><label class="selc"><select data-chg="grant" data-uid="${esc(q._k)}" aria-label="Профиль сотрудника"><option value="">Подтвердить как…</option>${STAFF().map(x => `<option value="${x.id}">${esc(x.n)} · ${ROLES[x.role]}</option>`).join('')}</select></label><button class="ib sm" data-act="rejreq" data-arg="${esc(q._k)}" aria-label="Отклонить">${ic('x', 15)}</button></div>`).join('')}` : ''}
         ${acc.length ? `<div class="grp-t">Подключены</div>${acc.map(a => `<div class="li"><span class="av">${ini(who(a.staff))}</span><div class="tx"><b data-uid="${esc(a._k)}">Сотрудник</b><span>работает как ${esc(who(a.staff).n)} · ${ROLES[who(a.staff).role] || ''}</span></div><button class="mini" data-act="revoke" data-arg="${esc(a._k)}">Отключить</button></div>`).join('')}` : ''}
@@ -580,7 +586,7 @@ const VIEWS = {
     <div class="card" style="margin-bottom:14px"><div class="ch"><div><h3>Наборы посуды</h3><div class="sub">Ассортимент: из него менеджер выбирает товары в карточке клиента, а склад — в закупе</div></div><button class="mini acc" data-act="pedit">${ic('plus', 14)}Добавить набор</button></div>
       <div class="scroll"><table class="tbl"><thead><tr><th>Набор</th><th class="r">Предметов</th><th class="r">Закуп</th><th class="r">Цена</th><th class="r">Маржа</th><th></th></tr></thead><tbody>
       ${PR().map(p => `<tr class="cl" data-act="pedit" data-arg="${p.id}"><td>${prd(p)}</td><td class="r">${p.pcs || '—'}</td><td class="r">${tg(p.b)}</td><td class="r">${tg(p.p)}</td><td class="r">${pc((p.p - p.b) / p.p * 100)}</td><td class="r">${ic('edit', 16)}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="grid g11">
+    <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Доставка по городам</h3><div class="sub">Подставляется в заказ при выборе города</div></div><button class="mini acc" data-act="city">${ic('plus', 14)}Город</button></div>
         <div class="cities">${s.cities.map((c, i) => `<button class="cty" data-act="city" data-arg="${i}"><span>${esc(c.n)}</span><b>${tg(c.c)}</b></button>`).join('')}</div></div>
       <div class="card"><div class="ch"><div><h3>Постоянные расходы и план</h3><div class="sub">Участвуют в расчёте чистой прибыли каждого дня</div></div><button class="mini" data-act="fixed">${ic('edit', 14)}Изменить</button></div>
@@ -599,7 +605,7 @@ const payLine = o => { const P = pinfo(o); return `${esc(payL(o))}${P.mode === '
 function ccard(o) {
   const r = R().r, w = who(o.m), ow = owe(o);
   return `<div class="lc cc" data-act="ord" data-arg="${o._k}" tabindex="0" role="button" aria-label="Клиент ${esc(o.n)}">
-    <div class="lt"><span class="sub">№${o.no} · ${sday(o) === TODAY() ? '' : dS(sday(o)) + ', '}${o.shT || o.t || ''}</span>${o.src ? `<span class="sub">${esc(o.src)}</span>` : ''}</div>
+    <div class="lt"><span class="sub">№${o.no} · ${sday(o) === TODAY() ? '' : dS(sday(o)) + ', '}${o.shT || o.t || ''}</span>${o.src ? `<span class="sub">${esc(srcN(o.src))}</span>` : ''}</div>
     <b class="cn">${esc(o.n)}</b>
     <div class="meta">${ic('phone', 13)}${esc(o.ph)}</div>
     <div class="meta">${ic('pin', 13)}${esc(o.city || '')}${o.adr ? ', ' + esc(o.adr) : ''}</div>
@@ -934,22 +940,23 @@ const prOpts = () => [['', '— не знаю, уточню —'], ...PR().map(p
 /* Карточка клиента: имя, телефон, откуда, товары, город, адрес, оплата */
 function orderForm(o) {
   const items = o && its(o).length ? its(o).map(x => ({ ...x })) : [{ it: PR()[0]?.id, q: 1 }];
-  const city = o?.city || SET().cities[0]?.n || '', P0 = o ? pinfo(o) : { m: 'Kaspi', bank: '', term: 0, mode: 'full', pre: 0 }, pm0 = P0.m;
+  const city = o?.city || SET().cities[0]?.n || '', P0 = o ? pinfo(o) : { m: 'Kaspi', bank: '', term: 0, mode: 'full', pre: 0 }, pm0 = P0.m === 'Банк' && TOPB.includes(P0.bank) ? 'top' : P0.m, ch0 = pm0 === 'top' ? P0.bank : pm0;
   const row = (x, i, n) => `<div class="irow" data-i="${i}"><select name="it${i}" aria-label="Товар">${opts(PR().map(p => [p.id, `${p.n} — ${tg(p.p)}`]), x.it)}</select><input name="q${i}" type="number" min="1" step="1" value="${x.q}" aria-label="Количество" inputmode="numeric"><span class="iq">шт</span><button type="button" class="ib sm" data-rm="${i}" aria-label="Убрать товар"${n < 2 ? ' disabled' : ''}>${ic('x', 15)}</button></div>`;
   const segOf = (nm, list, cur, lab) => `<div class="seg" role="radiogroup" aria-label="${lab}">${list.map(([v, l]) => `<label class="chip${v === cur ? ' on' : ''}" data-${nm}="${v}"><input type="radio" name="${nm}" value="${v}"${v === cur ? ' checked' : ''}>${l}</label>`).join('')}</div>`;
-  const seg = `<div class="fl full"><span>Как оплатил</span>${segOf('pay', PM.map(m => [m, PML[m] || m]), pm0, 'Способ оплаты')}</div>
-    <label class="fl full pbank"${pm0 === 'Банк' ? '' : ' style="display:none"'}>Какой банк<select name="bank">${opts(BANKS, P0.m === 'Банк' && P0.bank ? P0.bank : BANKS[0])}</select></label>
+  const seg = `<div class="fl full"><span>Как оплатил</span>${segOf('pay', [['Наличные', 'Наличные'], ['Kaspi', 'Kaspi'], ...TOPB.map(b => [b, b]), ['Банк', 'Другой банк'], ['Рассрочка', 'Рассрочка']], ch0, 'Способ оплаты')}</div>
+    <label class="fl full pbank"${pm0 === 'Банк' ? '' : ' style="display:none"'}>Какой банк<select name="bank">${opts(BANKS.filter(b => !TOPB.includes(b)), pm0 === 'Банк' && P0.bank ? P0.bank : BANKS.filter(b => !TOPB.includes(b))[0])}</select></label>
     <div class="fl full pinst"${pm0 === 'Рассрочка' ? '' : ' style="display:none"'}><span>Рассрочка: банк и срок</span><div class="prow"><select name="rbank" aria-label="Банк рассрочки">${opts(RBANKS, P0.m === 'Рассрочка' && P0.bank ? P0.bank : RBANKS[0])}</select><select name="term" aria-label="Срок рассрочки">${opts(TERMS.map(t => [String(t), t + ' мес']), String(P0.term || 12))}</select></div><small>Банк перечисляет магазину всю сумму, клиент платит банку частями</small></div>
     <div class="fl full pmode"${pm0 === 'Рассрочка' ? ' style="display:none"' : ''}><span>Сколько оплатил</span>${segOf('pmode', [['full', 'Оплачено 100%'], ['pre', 'Предоплата, остаток при получении'], ['cod', 'Всё при получении']], P0.mode, 'Сколько оплачено')}</div>`;
   form(o ? `${o.n} · изменить` : 'Новый клиент',
     'Заполните карточку после разговора с клиентом. Сумма считается по ценам — при скидке её можно поправить. Укажите, как оплатил клиент: остаток к доплате посчитается сам.', [
     { k: 'n', l: 'Имя клиента', v: o?.n, req: 1, ph: 'Как представился' },
     { k: 'ph', l: 'Телефон', v: o?.ph || '+7 ', t: 'tel', req: 1 },
-    { k: 'src', l: 'Откуда пришёл: какой эфир', t: 'select', o: o?.src && !srcOpts().includes(o.src) ? [o.src, ...srcOpts()] : srcOpts(), v: o?.src || srcNow(), w: 1, h2: 'Эфир подставляется по текущему времени — поменяйте, если клиент из другого' },
+    { k: 'src', l: 'Откуда пришёл: какой TikTok эфир', t: 'select', o: o?.src && !srcOpts().includes(srcN(o.src)) ? [srcN(o.src), ...srcOpts()] : srcOpts(), v: srcN(o?.src) || srcNow(), w: 1, h2: 'Эфир подставляется по текущему времени — поменяйте, если клиент из другого' },
     { t: 'html', h: `<div class="fl full"><span>Что заказывает</span><div id="items">${items.map((x, i) => row(x, i, items.length)).join('')}</div><button type="button" class="mini" id="addit" style="justify-self:start">${ic('plus', 14)}Ещё товар</button></div>` },
     { k: 'sum', l: 'Сумма заказа, ₸', t: 'number', v: o?.sum ?? '', h2: 'Считается по ценам, можно изменить при скидке', w: 1 },
     { k: 'city', l: 'Город', t: 'select', o: SET().cities.map(c => c.n), v: city },
-    { k: 'adr', l: 'Адрес', v: o?.adr, ph: 'Улица, дом, квартира', req: 1 },
+    { k: 'dlc', l: 'Стоимость доставки, ₸', t: 'number', v: o ? (o.dl ?? DLV(city)) : DLV(city), h2: 'Подставляется по городу, можно изменить' },
+    { k: 'adr', l: 'Адрес', v: o?.adr, ph: 'Улица, дом, квартира', req: 1, w: 1 },
     { t: 'html', h: seg },
     { t: 'html', h: `<label class="fl full prepay" for="f-pre"${P0.mode === 'pre' && pm0 !== 'Рассрочка' ? '' : ' style="display:none"'}>Предоплата, ₸<input id="f-pre" name="pre" type="number" min="0" step="1" inputmode="decimal" value="${P0.mode === 'pre' ? P0.pre : ''}" placeholder="Сколько клиент оплатил сейчас"><small>Остаток клиент заплатит при получении — он посчитается ниже</small></label>` },
     { k: 'note', l: 'Комментарий', t: 'area', v: o?.note, ph: 'Например: позвонить за час до доставки', w: 1 },
@@ -957,15 +964,15 @@ function orderForm(o) {
   ], async (d, frm) => {
     const rows = $$('.irow', frm).map(r => ({ it: $('select', r).value, q: Math.max(1, Math.round(+$('input', r).value || 1)) }));
     const merged = []; rows.forEach(x => { const y = merged.find(z => z.it === x.it); if (y) y.q += x.q; else merged.push({ ...x, b: prod(x.it).b }); });
-    const ph = d.ph.trim(), s = Math.round(+d.sum || 0), pm = d.pay || 'Kaspi';
+    const ph = d.ph.trim(), s = Math.round(+d.sum || 0), tb = TOPB.includes(d.pay), pm = tb ? 'Банк' : d.pay || 'Kaspi';
     let mode = pm === 'Рассрочка' ? 'full' : (d.pmode || 'full');
     if (ph.replace(/\D/g, '').length < 10) { toast(`${ic('alert', 16)}Проверьте номер телефона`); return false; }
     if (!s) { toast(`${ic('alert', 16)}Укажите сумму заказа`); return false; }
     let pre = mode === 'full' ? s : mode === 'cod' ? 0 : Math.min(s, Math.max(0, Math.round(+d.pre || 0)));
     if (mode === 'pre' && !pre) { toast(`${ic('alert', 16)}Укажите предоплату`); return false; }
     if (mode === 'pre' && pre >= s) { mode = 'full'; pre = s; }
-    const post = s - pre, bank = pm === 'Банк' ? d.bank : pm === 'Рассрочка' ? d.rbank : null, term = pm === 'Рассрочка' ? +d.term : null;
-    const base = { n: d.n.trim(), ph, src: d.src, items: merged, sum: s, city: d.city, adr: d.adr.trim(), dl: o && o.city === d.city ? (o.dl ?? DLV(d.city)) : DLV(d.city), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
+    const post = s - pre, bank = tb ? d.pay : pm === 'Банк' ? d.bank : pm === 'Рассрочка' ? d.rbank : null, term = pm === 'Рассрочка' ? +d.term : null;
+    const base = { n: d.n.trim(), ph, src: d.src, items: merged, sum: s, city: d.city, adr: d.adr.trim(), dl: d.dlc === '' || d.dlc == null ? DLV(d.city) : Math.max(0, Math.round(+d.dlc || 0)), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
     const pl = pm === 'Банк' ? `${bank}, карта` : pm === 'Рассрочка' ? `рассрочка ${bank}, ${term} мес` : pm;
     const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`}`;
     if (o) {
@@ -999,7 +1006,7 @@ function orderForm(o) {
     $('#addit', frm).onclick = () => { const i = Date.now() % 1e6, used = read().map(x => x.p.id), nx = PR().find(p => !used.includes(p.id)) || PR()[0]; box.insertAdjacentHTML('beforeend', row({ it: nx?.id, q: 1 }, i, 2)); $$('[data-rm]', frm).forEach(x => x.disabled = false); wire(); price(); };
     g('sum').addEventListener('input', () => { touched = true; calc(); });
     g('pre').addEventListener('input', calc);
-    frm.addEventListener('change', e => { if (['pay', 'pmode', 'bank', 'rbank', 'term'].includes(e.target.name)) { calc(); if (e.target.name === 'pmode' && md() === 'pre') setTimeout(() => g('pre').focus(), 30); } });
+    frm.addEventListener('change', e => { if (e.target.name === 'city') g('dlc').value = DLV(e.target.value); if (['pay', 'pmode', 'bank', 'rbank', 'term'].includes(e.target.name)) { calc(); if (e.target.name === 'pmode' && md() === 'pre') setTimeout(() => g('pre').focus(), 30); } });
     wire(); if (!o || !o.sum) price(); else calc();
     if (!o) $('#sbm span').textContent = 'Готово';
   });
@@ -1107,7 +1114,7 @@ function orderModal(k, re) {
   const items = its(o).length ? `<div class="pkl big">${its(o).map(x => { const p = prod(x.it); return `<div class="it">${pi(p, 's')}<div class="nm"><b>${esc(p.n)}</b><span>${tg(p.p)} × ${x.q}</span></div><b class="qn">${tg(p.p * x.q)}</b></div>`; }).join('')}<div class="it tot"><div class="nm"><b>Итого к оплате</b><span>${qty(o)} шт</span></div><b class="qn">${tg(o.sum || 0)}</b></div></div>` : '';
   const payF = `<div>Способ оплаты<b>${esc(payL(o))}</b></div><div>Оплата<b class="${ow ? 'warn-t' : 'good-t'}">${P.m === 'Рассрочка' ? 'Банк перечислил 100%' : P.mode === 'full' ? 'Оплачено 100%' : P.mode === 'pre' ? 'Предоплата' : 'При получении'}</b></div>`
     + (P.mode !== 'full' ? `<div>Оплачено сейчас<b>${tg(P.pre)}</b></div><div>При получении<b class="${ow ? 'warn-t' : 'good-t'}">${tg(P.rest)}${ow ? ' · ждём' : ' · получено'}</b></div>` : '');
-  const facts = `<div>Телефон<b>${tel}</b></div><div>Город<b>${esc(o.city || '—')}</b></div><div>Адрес<b>${esc(o.adr || '—')}</b></div>${payF}<div>Откуда пришёл<b>${esc(o.src || '—')}</b></div><div>Менеджер<b>${esc(fn(who(o.m)))}${own ? ' · ' + tg((o.sum || 0) * cmr(o.m)) : ''}</b></div><div>Дата<b>${dS(sday(o))}, ${o.shT || o.t || ''}</b></div>${own ? `<div>Доставка за наш счёт<b>${tg(o.dl || 0)}</b></div>` : ''}${net !== null ? `<div>Прибыль с заказа<b class="${net >= 0 ? 'good-t' : 'bad-t'}">${tg(net)}</b></div>` : ''}`;
+  const facts = `<div>Телефон<b>${tel}</b></div><div>Город<b>${esc(o.city || '—')}</b></div><div>Адрес<b>${esc(o.adr || '—')}</b></div><div>Стоимость доставки<b>${tg(o.dl ?? DLV(o.city))}</b></div>${payF}<div>Откуда пришёл<b>${esc(srcN(o.src) || '—')}</b></div><div>Менеджер<b>${esc(fn(who(o.m)))}${own ? ' · ' + tg((o.sum || 0) * cmr(o.m)) : ''}</b></div><div>Дата<b>${dS(sday(o))}, ${o.shT || o.t || ''}</b></div>${net !== null ? `<div>Прибыль с заказа<b class="${net >= 0 ? 'good-t' : 'bad-t'}">${tg(net)}</b></div>` : ''}`;
   const btns = [];
   if (r === 'mgr' && sale) btns.push(`<button class="btn ghost" data-act="edit" data-arg="${o._k}">${ic('edit', 16)}Изменить</button>`);
   if (r === 'mgr' && ow) btns.push(`<button class="btn" data-act="pp" data-arg="${o._k}">${ic('check', 16)}Доплата получена</button>`);
@@ -1525,7 +1532,7 @@ const TOURS = {
       { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('По дням'), t: 'Заработок по дням', x: 'Таблица по дням: вчера заработали столько, позавчера — столько. Продажи, штуки товара, выручка, закуп, расходы и чистая прибыль каждого дня.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => H3('Что продали'), t: 'Что продали', x: 'Какие наборы продали за период: сколько штук, на какую сумму и сколько прибыли принёс каждый.' },
       { sec: 'sales', ch: ch + ' · Продажи', go: 'sales', el: () => $('#view .k5'), t: 'Все продажи за период', x: 'Сколько продаж, на какую сумму, сколько денег уже получено и сколько клиенты доплатят при получении.' },
-      { sec: 'sales', ch: ch + ' · Продажи', el: () => $('#view .grid.g3'), t: 'Оплаты и источники', x: 'Предоплаты и остатки по клиентам, через какой банк платят и откуда клиенты пришли — с какого эфира, из Instagram, WhatsApp или повторные.' },
+      { sec: 'sales', ch: ch + ' · Продажи', el: () => $('#view .grid.gtop'), t: 'Оплаты и источники', x: 'Предоплаты и остатки по клиентам, через какой банк платят и откуда клиенты пришли — с какого TikTok эфира, из Instagram, WhatsApp или повторные.' },
       { sec: 'sales', ch: ch + ' · Продажи', el: () => DLG() || $('#view .cgrid .lc'), t: 'Карточка клиента', x: 'Каждая продажа — карточка клиента. Нажимаем — и видим телефон, адрес, что купил, на какую сумму, как оплатил и сколько прибыли принёс заказ.', do: async () => { await tap(() => $('#view .cgrid .lc')); } },
       { sec: 'orders', ch: ch + ' · Заказы', go: 'orders', el: () => $('#view .lead'), t: 'Заказы за день', x: 'Сколько заказов сегодня, сколько штук товара и на какую сумму. Ниже — карточки всех заказов этого дня.' },
       { sec: 'orders', ch: ch + ' · Заказы', el: () => H3('Заказы по дням'), t: 'Любой день', x: 'Столбики — заказы за последние 14 дней. Нажмите на день или выберите дату — откроются заказы именно этого дня.', do: async () => { await tap(() => $$('#view .dbars .db').slice(-2)[0]); } },
@@ -1549,8 +1556,8 @@ const TOURS = {
       { ch, live: 1, el: () => $('#modal #items')?.closest('.fl') || DLG(), t: 'Товары из ассортимента', x: 'Выбираем товар из списка и количество. «Ещё товар» — второй, третий. Сумма считается по ценам сама, при скидке её можно поправить.',
         do: async () => { await pickIn('it0', 2); await tap(() => $('#modal #addit')); const s = await need(() => $$('#modal .irow select')[1]); if (s) await pickIn(s.name, 5); await point($('#modal [name="sum"]')); await tw(600); } },
       { ch, live: 1, el: () => $('#modal [name="city"]')?.closest('.fl') || DLG(), t: 'Город и адрес', x: 'Куда доставить: город и точный адрес.', do: async () => { await pickIn('city', 2); await typeIn('adr', 'пр. Мангилик Ел, 55, кв. 12'); } },
-      { ch, live: 1, el: () => { const a = ['.seg', '.pbank', '.pmode', '.prepay'].map(q => $('#modal ' + q)).filter(e => e && e.offsetParent).map(e => e.closest('.fl') || e); return a.length ? a : DLG(); }, t: 'Как оплатил клиент', x: 'Сначала способ: наличные, Kaspi, карта другого банка — выбираем банк — или рассрочка с банком и сроком. Потом сколько оплатил: 100%, предоплата или всё при получении. Остаток считается сам.',
-        do: async () => { await tap(() => $('#modal [data-pay="Банк"]')); await pickIn('bank', 0); await tap(() => $('#modal [data-pmode="pre"]')); await setNum(await need(() => $('#modal [name="pre"]')), 50000); await point($('#modal #calc')); await tw(900); } },
+      { ch, live: 1, el: () => { const a = ['.seg', '.pbank', '.pmode', '.prepay'].map(q => $('#modal ' + q)).filter(e => e && e.offsetParent).map(e => e.closest('.fl') || e); return a.length ? a : DLG(); }, t: 'Как оплатил клиент', x: 'Сначала способ: наличные, Kaspi, Halyk, Freedom, Forte, другой банк или рассрочка с банком и сроком. Потом сколько оплатил: 100%, предоплата или всё при получении. Остаток считается сам.',
+        do: async () => { await tap(() => $('#modal [data-pay="Halyk Bank"]')); await tap(() => $('#modal [data-pmode="pre"]')); await setNum(await need(() => $('#modal [name="pre"]')), 50000); await point($('#modal #calc')); await tw(900); } },
       { ch, live: 1, el: () => DLG() || card(), t: 'Готово', x: '«Готово» — карточка клиента появилась в списке, а владелец сразу видит новую продажу у себя.', do: async () => { await tap(() => $('#sbm')); } },
       { ch, live: 1, el: card, t: 'Карточка в списке', x: 'В карточке видно, что купил клиент, на какую сумму, через какой банк оплатил, была ли предоплата и сколько осталось доплатить при получении.' },
       { ch, live: 1, el: card, t: 'Клиент получил и доплатил', x: 'Когда клиент заплатил остаток — «Доплата получена». Долг пропадёт и у менеджера, и у владельца.', do: async () => { await tap(() => card()?.querySelector('[data-act="pp"]')); } },

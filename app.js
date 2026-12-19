@@ -102,7 +102,7 @@ const REASONS = ['Не берёт трубку', 'Дорого', 'Передум
 const PM = ['Наличные', 'Kaspi', 'Банк', 'Рассрочка'];
 const PML = { 'Банк': 'Другой банк' };
 const BANKS = ['Halyk Bank', 'Freedom Bank', 'Jusan Bank', 'ForteBank', 'Bank CenterCredit', 'Home Credit Bank', 'Bereke Bank', 'Евразийский банк', 'Другой банк'];
-const RBANKS = ['Kaspi', 'Halyk Bank', 'Home Credit Bank', 'Freedom Bank', 'ForteBank', 'Jusan Bank'];
+const RBANKS = ['Kaspi', 'Halyk Bank', 'Home Credit Bank'];
 const TERMS = [3, 6, 12, 24];
 const PMODE = [['full', 'Оплачено 100%'], ['pre', 'Предоплата'], ['cod', 'При получении']];
 const PAYOLD = { 'Kaspi перевод': 'Kaspi', 'Наличные курьеру': 'Наличные', 'Карта / терминал': 'Банк', 'Карта / банк': 'Банк' };
@@ -116,11 +116,14 @@ const WEXP = 'Склад: мелочи';
 const SVC = ['Курьер по городу', 'Транспортная компания', 'Казпочта', 'Самовывоз'];
 /* Статьи расходов. pnl: попадает в прибыль дня. Аренда, зарплата и упаковка уже распределены по дням — платёж идёт в выплаты. */
 const CATS = [
-  ['Продвижение эфиров', 1], ['Бензин и транспорт', 1], ['Связь и сервисы', 1], ['Премии', 1], ['Ремонт и хозтовары', 1], ['Прочее', 1],
-  [WEXP, 1], ['Аренда', 0], ['Зарплата и аванс', 0], ['Упаковка: коробки, плёнка', 0]
+  ['Продвижение эфиров', 1], ['Таргет', 1], ['Продукты', 1], ['Расходники', 1], ['Рабочие телефоны', 1], ['Бензин и транспорт', 1], ['Прочее', 1],
+  [WEXP, 1], ['Зарплата', 0], ['Аванс', 0], ['Аренда', 0], ['Упаковка: коробки, плёнка', 0]
 ];
-const PNL = Object.fromEntries(CATS);
-const ROLES = { mgr: 'Менеджер', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
+const PNL = Object.fromEntries([...CATS, ['Связь и сервисы', 1], ['Премии', 1], ['Ремонт и хозтовары', 1], ['Зарплата и аванс', 0]]);
+/* Раздел администратора: его статьи расходов */
+const ADMC = [['Зарплата', 'user', 'кому и сколько'], ['Аванс', 'user', 'выдали вперёд'], ['Аренда', 'lock', 'склад, офис, студия'], ['Продвижение эфиров', 'live', 'TikTok эфиры'], ['Таргет', 'bell', 'реклама в соцсетях'], ['Продукты', 'cart', 'для команды'], ['Расходники', 'box', 'скотч, пакеты, коробки'], ['Рабочие телефоны', 'phone', 'связь, телефоны']];
+const ADMN = ADMC.map(x => x[0]);
+const ROLES = { adm: 'Администратор', mgr: 'Менеджер', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
 const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups: [], live: [] };
 const NOG = 'Без подарка';
 
@@ -141,7 +144,10 @@ const who = id => SET().staff.find(s => s.id === id) || { id, n: '—', role: ''
 const fn = s => (s.n || '—').split(' ')[0];
 const ini = s => (s.n || '?').split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase();
 const MGR = () => STAFF().filter(s => s.role === 'mgr');
-const WHS = () => STAFF().filter(s => s.role === 'wh');
+const WHS = () => STAFF().filter(s => s.role === 'wh' || s.role === 'adm');
+const WH1 = () => STAFF().find(s => s.role === 'wh');
+const ADM1 = () => STAFF().find(s => s.role === 'adm');
+const isWh = () => R().r === 'wh' || R().r === 'adm';
 /* Доставка по Алматы: везут ребята со склада, каждый отмечает себя */
 const CITY0 = 'Алматы';
 const isLoc = o => String(o.city || '').trim().toLowerCase() === CITY0.toLowerCase();
@@ -164,7 +170,7 @@ const wirePhoto = (frm, id) => { const fi = $('#' + id, frm), box = fi.closest('
   fi.addEventListener('change', () => { const f = fi.files && fi.files[0]; if (!f) return; frm._inv = f; const im = $('.iu-p', box); im.src = URL.createObjectURL(f); im.hidden = false; $('.iu-x', box).hidden = false; $('.iu-e', box).hidden = true; box.classList.remove('need'); box.classList.add('has'); });
   box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } }); };
 /* Общий аккаунт склада: человек выбирает себя, телефон запоминает выбор */
-const lastWho = () => { let v = ''; try { v = localStorage.getItem('who') || ''; } catch { /* */ } return WHS().some(x => x.id === v) ? v : (R().r === 'wh' && WHS().some(x => x.id === R().id) ? R().id : WHS()[0]?.id || ''); };
+const lastWho = () => { if (R().r === 'adm' && WHS().some(x => x.id === R().id)) return R().id; let v = ''; try { v = localStorage.getItem('who') || ''; } catch { /* */ } return WHS().some(x => x.id === v) ? v : (isWh() && WHS().some(x => x.id === R().id) ? R().id : WHS()[0]?.id || ''); };
 const keepWho = id => { try { localStorage.setItem('who', id); } catch { /* */ } };
 const whoSeg = (lab, cur = lastWho()) => WHS().length < 2 ? `<input type="hidden" name="who" value="${esc(cur)}">`
   : `<div class="fl full"><span>${lab}</span><div class="seg who" role="radiogroup" aria-label="${lab}">${WHS().map(x => `<label class="chip${x.id === cur ? ' on' : ''}" data-who="${x.id}"><input type="radio" name="who" value="${x.id}"${x.id === cur ? ' checked' : ''}>${esc(fn(x))}</label>`).join('')}</div></div>`;
@@ -194,7 +200,7 @@ const pcalc = o => {
   return { m, bank: o.bank || '', term: +o.term || 0, mode, pre, rest: s - pre };
 };
 /* Короткое название способа: Kaspi, Halyk Bank, Наличные, Рассрочка Kaspi */
-const TOPB = ['Halyk Bank', 'Freedom Bank', 'ForteBank'], PAYG = ['Kaspi', ...TOPB, 'Наличные', 'Рассрочка'];
+const TOPB = ['Halyk Bank', 'Home Credit Bank'], TOPL = { 'Home Credit Bank': 'Home Credit' }, PAYG = ['Kaspi', ...TOPB, 'Наличные', 'Рассрочка'];
 const payG = o => { const P = pinfo(o); return P.m === 'Банк' ? (TOPB.includes(P.bank) ? P.bank : 'Другие банки') : P.m; };
 const payRows = (a, tt) => { const r = {}; PAYG.forEach(k => r[k] = { n: 0, v: 0 }); a.forEach(o => { const k = payG(o); r[k] = r[k] || { n: 0, v: 0 }; r[k].n++; r[k].v += o.sum || 0; });
   return Object.entries(r).map(([l, x], i) => ({ l: esc(l), v: x.v, i, s: x.n ? `${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')} · ${pc(tt ? x.v / tt * 100 : 0)}` : 'нет продаж' })).sort((a, b) => b.v - a.v || a.i - b.i); };
@@ -279,7 +285,7 @@ function idx() {
     }
     for (const p of ent('purchases')) if (p.d) { const x = g(p.d); x.pu += pv(p); x.inq[p.it] = (x.inq[p.it] || 0) + (p.q || 0); }
     for (const a of ent('adjust')) if (a.d && a.it) { const x = g(a.d); x.adq[a.it] = (x.adq[a.it] || 0) + (a.q || 0); }
-    for (const e of ent('expenses')) if (PNL[e.c]) { const x = g(e.d); if (e.c === 'Продвижение эфиров') x.ad += e.v; else x.ex += e.v; }
+    for (const e of ent('expenses')) if (PNL[e.c]) { const x = g(e.d); if (e.c === 'Продвижение эфиров' || e.c === 'Таргет') x.ad += e.v; else x.ex += e.v; }
     return days;
   });
 }
@@ -306,7 +312,7 @@ function tot(a, b) {
 /* Какая часть рабочего дня (10:00–22:00) уже прошла — для прогноза */
 const dayPart = () => { const t = new Date(), h = t.getHours() + t.getMinutes() / 60; return Math.min(1, Math.max(.08, (h - 10) / 12)); };
 const fcMonth = () => { const t = TODAY(), T = tot(mk1(t), addD(t, -1)), d = dayX(t), n = +t.slice(8); return (T.rev + d.rev / dayPart()) / n * dim(t); };
-const EXL = [['cogs', 'Закуп проданного товара'], ['gf', 'Подарки клиентам'], ['dl', 'Доставка'], ['sal', 'Зарплаты (оклады)'], ['ad', 'Продвижение эфиров'], ['rent', 'Аренда'], ['cm', 'Комиссии менеджерам'], ['pk', 'Упаковка'], ['ck', 'Комиссия Kaspi / банка'], ['ex', 'Бензин, связь, прочее']];
+const EXL = [['cogs', 'Закуп проданного товара'], ['gf', 'Подарки клиентам'], ['dl', 'Доставка'], ['sal', 'Зарплаты (оклады)'], ['ad', 'Продвижение эфиров и таргет'], ['rent', 'Аренда'], ['cm', 'Комиссии менеджерам'], ['pk', 'Упаковка'], ['ck', 'Комиссия Kaspi / банка'], ['ex', 'Бензин, связь, прочее']];
 
 /* Склад */
 const reserved = id => memo('res', () => { const r = {}; for (const o of ORD()) if (o.st === 3 || o.st === 4 || o.st === 2) for (const x of its(o)) r[x.it] = (r[x.it] || 0) + x.q; return r; })[id] || 0;
@@ -316,7 +322,7 @@ const cover = p => s7(p.id) ? Math.floor(free(p) / (s7(p.id) / 7)) : 99;
 const stState = p => free(p) <= 0 ? ['Нет в наличии', 'bad'] : cover(p) <= 5 ? ['Заканчивается', 'warn'] : ['В наличии', 'good'];
 const lowList = () => PR().filter(p => free(p) <= 0 || cover(p) <= 5).sort((a, b) => cover(a) - cover(b));
 const queue = () => ORD().filter(o => o.st === 3 || o.st === 4).sort((a, b) => (a.cd + (a.ct || '')) > (b.cd + (b.ct || '')) ? 1 : -1);
-const mine = o => isO() || R().r === 'wh' || o.m === R().id;
+const mine = o => isO() || isWh() || o.m === R().id;
 const leadsN = () => ORD().filter(o => o.st === 0 && mine(o)).length;
 function moves(from) {
   return memo('mv' + from, () => {
@@ -538,30 +544,31 @@ const VIEWS = {
 
   /* --- Склад: закуп товара и мелкие расходы --- */
   stock() {
-    const wh = R().r === 'wh', P = per(), T = tot(P.a, P.b);
+    const wh = R().r === 'wh', act = isWh(), P = per(), T = tot(P.a, P.b);
     const pu = ent('purchases').filter(p => p.d >= P.a && p.d <= P.b), ex = ent('expenses').filter(e => e.c === WEXP && e.d >= P.a && e.d <= P.b);
     const puV = T.pu, puQ = sum(Object.values(T.inq)), exV = sum(ex.map(e => e.v || 0)), all = puV + exV;
     const exD = {}; ex.forEach(e => exD[e.d] = (exD[e.d] || 0) + (e.v || 0));
     const docQ = {}, docV = {}; pu.forEach(p => { docQ[p.it] = (docQ[p.it] || 0) + (p.q || 0); docV[p.it] = (docV[p.it] || 0) + pv(p); });
     const byP = Object.entries(T.inq).filter(([, q]) => q > 0).map(([i, q]) => ({ p: prod(i), q, v: (docV[i] || 0) + (q - (docQ[i] || 0)) * (prod(i).b || 0) })).sort((a, b) => b.v - a.v);
-    const jr = [...pu.map(p => ({ d: p.d, t: p.t, ic: 'cart', c: 'info', b: `${prod(p.it).n} × ${p.q}`, s: `${tg(Math.round(pv(p) / (p.q || 1)))} за шт${p.sup && p.sup !== '—' ? ' · ' + p.sup : ''}`, by: p.who, v: pv(p), k: p._k, del: 'delpu', inv: p.inv ? (invUrl(p) || 'demo') : 'none' })),
+    const jr = [...pu.map(p => ({ d: p.d, t: p.t, ic: 'cart', c: 'info', b: `${prod(p.it).n} × ${p.q}`, s: `${tg(Math.round(pv(p) / (p.q || 1)))} за шт${p.sup && p.sup !== '—' ? ' · ' + p.sup : ''}`, nt: p.nt, by: p.who, v: pv(p), k: p._k, del: 'delpu', inv: p.inv ? (invUrl(p) || 'demo') : 'none' })),
       ...ex.map(e => ({ d: e.d, t: e.t, ic: 'wallet', c: 'warn', b: e.n || 'Мелкий расход', s: 'мелкий расход', by: e.by, v: e.v, k: e._k, del: 'delexp' }))].sort((a, b) => (b.d + (b.t || '')) > (a.d + (a.t || '')) ? 1 : -1);
     const lim = S.allMv ? jr.length : 12, t = TODAY();
     const kp = kpi('Закуп товара', -puV, 'big', `${num(puQ)}\u00a0шт товара`) + kpi('Мелкие расходы', -exV, 'big', `${ex.length} ${plw(ex.length, 'покупка', 'покупки', 'покупок')}`) + kpi('Все расходы склада', -all, 'big', P.ll, 'hero');
     const wact = `<div class="dms wact"><button class="dm1" data-act="inc"><span class="ico">${ic('cart', 22)}</span><span><b>Закуп товара</b><small>какой товар, сколько штук, на какую сумму</small></span>${ic('plus', 16)}</button><button class="dm1" data-act="wexp"><span class="ico">${ic('wallet', 22)}</span><span><b>Мелкий расход</b><small>скотч, коробки, плёнка, инструменты</small></span>${ic('plus', 16)}</button></div>`;
     return lead(`${P.l}: расходы склада ${big(-all)}`,
-      wh ? 'Купили товар — «Закуп товара»: что, сколько штук и на какую сумму. Скотч, коробки, инструменты — «Мелкий расход». Владелец видит каждую запись сразу.'
+      act ? 'Купили товар — «Закуп товара»: что, сколько штук и на какую сумму. Цена у поставщика меняется — указывайте ту, по которой купили. Скотч, коробки, инструменты — «Мелкий расход». Владелец видит каждую запись сразу.'
          : 'Что склад закупил и сколько на это потрачено: товар у поставщиков и мелочи — скотч, коробки, инструменты. Записи вносит склад, они сразу попадают в финансы.',
-      wh ? `<button class="btn ghost dsk" data-act="wexp">${ic('wallet', 16)}Мелкий расход</button><button class="btn dsk" data-act="inc">${ic('cart', 16)}Закуп товара</button>` : '',
+      act ? `<button class="btn ghost dsk" data-act="wexp">${ic('wallet', 16)}Мелкий расход</button><button class="btn dsk" data-act="inc">${ic('cart', 16)}Закуп товара</button>` : '',
       wh ? '' : kp, perChips(wh)) + `
-    ${wh ? `${wact}<div class="grid k5 wk">${kp}</div>` : ''}
+    ${act ? wact : ''}${wh ? `<div class="grid k5 wk">${kp}</div>` : ''}
     <div class="grid${wh ? '' : ' g11'}">
       <div class="card"><div class="ch"><div><h3>Журнал закупа</h3><div class="sub">${P.ll} · ${jr.length} ${plw(jr.length, 'запись', 'записи', 'записей')}</div></div></div>
-        ${jr.slice(0, lim).map(x => `<div class="li jr">${x.inv && x.inv !== 'none' ? `<button class="ico thumb" data-act="inv" data-arg="${x.k}" aria-label="Открыть накладную">${x.inv === 'demo' ? ic('note', 18) : `<img src="${esc(x.inv)}" alt="">`}</button>` : `<div class="ico ${x.c}">${ic(x.ic, 18)}</div>`}<b class="jt">${esc(x.b)}</b><div class="am bad-t">${tg(-x.v)}</div><span class="js">${dS(x.d)} ${x.t || ''} · ${esc(x.s)}${x.by ? ' · ' + esc(fn(who(x.by))) : ''}${x.inv === 'none' ? ' · <em class="warn-t">без накладной</em>' : x.inv ? ` · <a href="#" data-act="inv" data-arg="${x.k}">накладная</a>` : ''}</span>${wh && x.d === t ? `<button class="ib sm" data-act="${x.del}" data-arg="${x.k}" aria-label="Удалить запись">${ic('trash', 15)}</button>` : ''}</div>`).join('') || `<p class="sub">${wh ? 'Записей пока нет — нажмите «Закуп товара» или «Мелкий расход».' : 'За период склад ничего не записывал.'}</p>`}
+        ${jr.slice(0, lim).map(x => `<div class="li jr">${x.inv && x.inv !== 'none' ? `<button class="ico thumb" data-act="inv" data-arg="${x.k}" aria-label="Открыть накладную">${x.inv === 'demo' ? ic('note', 18) : `<img src="${esc(x.inv)}" alt="">`}</button>` : `<div class="ico ${x.c}">${ic(x.ic, 18)}</div>`}<b class="jt">${esc(x.b)}</b><div class="am bad-t">${tg(-x.v)}</div>${x.nt ? `<span class="js jnt">${ic('note', 13)}${esc(x.nt)}</span>` : ''}<span class="js">${dS(x.d)} ${x.t || ''} · ${esc(x.s)}${x.by ? ' · ' + esc(fn(who(x.by))) : ''}${x.inv === 'none' ? ' · <em class="warn-t">без накладной</em>' : x.inv ? ` · <a href="#" data-act="inv" data-arg="${x.k}">накладная</a>` : ''}</span>${act && x.d === t ? `<button class="ib sm" data-act="${x.del}" data-arg="${x.k}" aria-label="Удалить запись">${ic('trash', 15)}</button>` : ''}</div>`).join('') || `<p class="sub">${wh ? 'Записей пока нет — нажмите «Закуп товара» или «Мелкий расход».' : 'За период склад ничего не записывал.'}</p>`}
         ${jr.length > 12 ? `<button class="mini" data-act="allmv" style="margin-top:10px">${S.allMv ? 'Свернуть' : `Показать все ${jr.length}`}</button>` : ''}</div>
       ${wh ? '' : `<div class="card"><div class="ch"><div><h3>Что закупали</h3><div class="sub">${P.ll} · ${num(puQ)} шт на ${big(puV)}</div></div></div>
         ${byP.slice(0, 10).map(x => `<div class="li cl" data-act="prod" data-arg="${x.p.id}">${pi(x.p)}<div class="tx"><b>${esc(x.p.n)}</b><span>${num(x.q)} шт · в среднем ${tg(x.v / x.q)} за шт</span></div><div class="am">${tg(-x.v)}</div></div>`).join('') || empty('За период товар не закупали', 'Закупы склада появятся здесь', 'cart')}</div>`}
     </div>
+    ${restCard(T, P)}
     ${wh ? '' : (() => { const dv = ORD().filter(o => o.dv && o.dv.d >= P.a && o.dv.d <= P.b), sh = ORD().filter(o => o.sh && o.sh.d >= P.a && o.sh.d <= P.b); return `<div class="card" style="margin-top:14px"><div class="ch"><div><h3>Ребята склада</h3><div class="sub">${P.ll} · кто закупал, развозил и отправлял</div></div></div>
       ${WHS().map(x => { const a = pu.filter(p => p.who === x.id), e = ex.filter(y => y.by === x.id), n = dv.filter(o => o.dv.w === x.id).length + sh.filter(o => o.sh.w === x.id).length; return `<div class="li"><span class="avs">${ini(x)}</span><div class="tx"><b>${esc(x.n)}</b><span>${a.length ? `${a.length} ${plw(a.length, 'закуп', 'закупа', 'закупов')} на ${tg(sum(a.map(pv)))}` : 'закупов нет'}${e.length ? ` · мелочи ${tg(sum(e.map(y => y.v || 0)))}` : ''}</span></div><div class="am">${n}<small>${plw(n, 'заказ', 'заказа', 'заказов')} увёз</small></div></div>`; }).join('') || empty('Ребят склада пока нет', 'Добавьте их в настройках с ролью «Склад»', 'user')}</div>`; })()}
     ${wh ? '' : `<div class="card" style="margin-top:14px"><div class="ch"><div><h3>По дням</h3><div class="sub">${P.one ? `7 дней до ${dL(P.b)}` : P.ll} · сколько ушло на склад каждый день</div></div></div>
@@ -570,9 +577,28 @@ const VIEWS = {
       ${!P.one && T.days.length > 1 ? `<tr class="tot"><td>Итого</td><td class="r">${num(puQ)}</td><td class="r">${num(-puV)}</td><td class="r">${num(-exV)}</td><td class="r"><b class="bad-t">${num(-all)}</b></td></tr>` : ''}</tbody></table></div></div>`}`;
   },
 
+  /* --- Администратор: расходы по статьям --- */
+  adm() {
+    const P = per(), byd = (a, b) => (b.d + (b.t || '')) > (a.d + (a.t || '')) ? 1 : -1;
+    const ex = ent('expenses').filter(e => ADMN.includes(e.c) && e.d >= P.a && e.d <= P.b).sort(byd), all = sum(ex.map(e => e.v || 0));
+    const cv = c => sum(ex.filter(e => e.c === c).map(e => e.v || 0)), pn = sum(ex.filter(e => PNL[e.c]).map(e => e.v || 0)), t = TODAY();
+    const kp = kpi('Все расходы', -all, 'big', `${ex.length} ${plw(ex.length, 'запись', 'записи', 'записей')}`, 'hero') + kpi('Зарплата и аванс', -(cv('Зарплата') + cv('Аванс')), 'big', 'выплаты команде') + kpi('Эфиры и таргет', -(cv('Продвижение эфиров') + cv('Таргет')), 'big', 'реклама') + kpi('Остальное', -(all - cv('Зарплата') - cv('Аванс') - cv('Продвижение эфиров') - cv('Таргет')), 'big', 'аренда, продукты, расходники, телефоны');
+    return lead(`${P.l}: расходы ${big(-all)}`, 'Записывайте каждый расход по статье: зарплата, аванс, аренда, эфиры, таргет, продукты, расходники, телефоны. Владелец видит всё сразу в финансах.',
+      `<button class="btn dsk" data-act="aexp">${ic('plus', 16)}Новый расход</button>`, '', perChips(1)) + `
+    <div class="dms acat">${ADMC.map(([c, i, d]) => `<button class="dm1" data-act="aexp" data-arg="${esc(c)}"><span class="ico">${ic(i, 20)}</span><span><b>${esc(c)}</b><small>${cv(c) ? tg(cv(c)) : d}</small></span>${ic('plus', 16)}</button>`).join('')}</div>
+    <div class="grid k5 wk">${kp}</div>
+    <div class="grid g11 gtop">
+      <div class="card"><div class="ch"><div><h3>Журнал расходов</h3><div class="sub">${P.ll} · ${ex.length} ${plw(ex.length, 'запись', 'записи', 'записей')}${pn !== all ? ` · в прибыль дня ${tg(pn)}` : ''}</div></div></div>
+        ${ex.slice(0, S.allMv ? ex.length : 15).map(e => `<div class="li jr"><div class="ico ${PNL[e.c] ? 'warn' : 'good'}">${ic((ADMC.find(x => x[0] === e.c) || [])[1] || 'wallet', 18)}</div><b class="jt">${esc(e.n || e.c)}</b><div class="am bad-t">${tg(-(e.v || 0))}</div><span class="js">${e.d === t ? 'сегодня' : dS(e.d)} ${e.t || ''} · ${esc(e.c)}${e.to && e.to !== 'all' ? ' · ' + esc(who(e.to).n) : ''}${e.by ? ' · записал(а) ' + esc(fn(who(e.by))) : ''}</span>${e.by === R().id && e.d === t ? `<button class="ib sm" data-act="delexp" data-arg="${e._k}" aria-label="Удалить запись">${ic('trash', 15)}</button>` : ''}</div>`).join('') || empty('За период расходов нет', 'Нажмите на статью выше, чтобы записать расход', 'wallet')}
+        ${ex.length > 15 ? `<button class="mini" data-act="allmv" style="margin-top:10px">${S.allMv ? 'Свернуть' : `Показать все ${ex.length}`}</button>` : ''}</div>
+      <div class="card"><div class="ch"><div><h3>По статьям</h3><div class="sub">${P.ll} · куда ушли деньги</div></div></div>
+        ${ADMC.map(([c, i]) => ({ c, i, v: cv(c), n: ex.filter(e => e.c === c).length })).sort((a, b) => b.v - a.v).map(x => `<div class="li"><div class="ico ${PNL[x.c] ? 'warn' : 'good'}">${ic(x.i, 18)}</div><div class="tx"><b>${esc(x.c)}</b><span>${x.n ? `${x.n} ${plw(x.n, 'запись', 'записи', 'записей')} · ${pc(all ? x.v / all * 100 : 0)}` : 'нет расходов'}</span></div><div class="am">${tg(-x.v)}</div></div>`).join('')}</div>
+    </div>`;
+  },
+
   /* --- Доставка по Алматы: склад отвозит и отмечает, владелец видит --- */
   dlv() {
-    const wh = R().r === 'wh', P = per(), by = (x, y) => (sday(x) + (x.shT || x.t || '')) > (sday(y) + (y.shT || y.t || '')) ? 1 : -1;
+    const wh = isWh(), P = per(), by = (x, y) => (sday(x) + (x.shT || x.t || '')) > (sday(y) + (y.shT || y.t || '')) ? 1 : -1;
     const wait = ORD().filter(needDlv).sort(by), ship = ORD().filter(needShip).sort(by);
     const done = ORD().filter(o => o.dv && o.dv.d >= P.a && o.dv.d <= P.b), sent = ORD().filter(o => o.sh && o.sh.d >= P.a && o.sh.d <= P.b);
     const take = sum(wait.map(owe)), got = sum(done.map(o => o.dv.v || 0)), all = wait.length + ship.length;
@@ -609,6 +635,7 @@ const VIEWS = {
       <div class="card"><div class="ch"><div><h3>Доставили и отправили</h3><div class="sub">${P.ll} · ${hist.length} ${plw(hist.length, 'заказ', 'заказа', 'заказов')}</div></div></div>
         ${hist.slice(0, S.allMv ? hist.length : 12).map(({ o, k, x }) => `<div class="li jr cl" data-act="ord" data-arg="${o._k}">${k === 'sh' && x.ph ? `<button class="ico thumb" data-act="shph" data-arg="${o._k}" aria-label="Фото отправки">${shUrl(o) ? `<img src="${esc(shUrl(o))}" alt="">` : ic('camera', 18)}</button>` : `<div class="ico ${k === 'dv' ? 'good' : 'info'}">${ic(k === 'dv' ? 'check' : 'truck', 18)}</div>`}<b class="jt">${k === 'dv' ? esc(o.adr || o.city) : esc(o.city) + ' · ' + esc(x.svc || '')}</b><div class="am">${x.v ? '+' + tg(x.v) : k === 'sh' ? (dpay(o) === 'cl' ? '<small>платит клиент</small>' : '−' + tg(dlCost(o))) : ''}</div><span class="js">${x.d === TODAY() ? 'сегодня' : dS(x.d)} ${x.t || ''} · №${o.no} · ${esc(o.n)} · ${k === 'dv' ? 'доставил(а)' : 'отправил(а)'} <b>${esc(fn(who(x.w)))}</b>${x.trk ? ' · трек ' + esc(x.trk) : ''}${x.n ? ' · ' + esc(x.n) : ''}</span></div>`).join('') || empty('За период ничего не доставили и не отправили', 'Отметки «Доставлено» и «Отправлено» появятся здесь', 'truck')}
         ${hist.length > 12 ? `<button class="mini" data-act="allmv" style="margin-top:10px">${S.allMv ? 'Свернуть' : `Показать все ${hist.length}`}</button>` : ''}</div>
+      ${cityCard(done, sent, P)}
       <div class="card"><div class="ch"><div><h3>Кто сколько</h3><div class="sub">${P.ll} · доставил по ${CITY0} и отправил в города</div></div></div>
         ${team.map(t => `<div class="li"><span class="avs">${ini(t.x)}</span><div class="tx"><b>${esc(t.x.n)}</b><span>доставил(а) ${t.n} · отправил(а) ${t.m}${t.v ? ` · доплата ${tg(t.v)}` : ''}</span></div><div class="am">${t.n + t.m}<small>${plw(t.n + t.m, 'заказ', 'заказа', 'заказов')}</small></div></div>`).join('') || empty('Ребят склада пока нет', 'Добавьте их в настройках с ролью «Склад»', 'user')}</div>
     </div>`;
@@ -619,7 +646,7 @@ const VIEWS = {
     const P = per(), T = tot(P.a, P.b), TP = cmpPer(P), opex = T.exp - T.cogs, s = SET();
     const arch = P.m && !Object.keys(idx()).some(k => k.startsWith(P.m)) ? D.months[P.m] : null;
     const pay = [...ent('purchases').filter(p => p.d >= P.a && p.d <= P.b).map(p => ({ d: p.d, t: p.t, ic: 'cart', c: 'info', b: `Закуп: ${prod(p.it).n} × ${p.q}`, s: `${p.sup && p.sup !== '—' ? p.sup + ' · ' : ''}${fn(who(p.who))}`, v: pv(p) })),
-      ...ent('expenses').filter(e => e.d >= P.a && e.d <= P.b).map(e => ({ d: e.d, t: e.t, ic: 'wallet', c: PNL[e.c] ? 'warn' : 'good', b: e.n || e.c, s: e.c + (PNL[e.c] ? '' : ' · уже распределено по дням'), v: e.v, k: e._k }))]
+      ...ent('expenses').filter(e => e.d >= P.a && e.d <= P.b).map(e => ({ d: e.d, t: e.t, ic: 'wallet', c: PNL[e.c] ? 'warn' : 'good', b: e.n || e.c, s: e.c + (e.by ? ' · ' + fn(who(e.by)) : '') + (PNL[e.c] ? '' : ' · уже распределено по дням'), v: e.v, k: e._k }))]
       .sort((a, b) => (b.d + b.t) > (a.d + a.t) ? 1 : -1);
     const puM = T.pu;
     if (arch) return lead(`${P.l}: ${big(arch.net)} чистой прибыли`, `По этому месяцу в системе сохранены только итоги: выручка ${big(arch.rev)}, чистая прибыль ${big(arch.net)}. Подробная разбивка по статьям есть за месяцы, которые велись в системе.`, '',
@@ -795,13 +822,14 @@ const NAV = [
   { id: 'sales', t: 'Продажи', i: 'inbox', r: ['owner'] },
   { id: 'orders', t: 'Заказы', i: 'pack', r: ['owner'] },
   { id: 'clients', t: 'Клиенты', i: 'inbox', r: ['mgr'] },
-  { id: 'stock', t: 'Склад', i: 'box', r: ['owner', 'wh'] },
-  { id: 'dlv', t: 'Доставка', i: 'truck', r: ['owner', 'wh'], hide: ['owner'] },
+  { id: 'stock', t: 'Склад', i: 'box', r: ['owner', 'wh', 'adm'] },
+  { id: 'dlv', t: 'Доставка', i: 'truck', r: ['owner', 'wh', 'adm'], hide: ['owner'] },
+  { id: 'adm', t: 'Расходы', i: 'wallet', r: ['adm'] },
   { id: 'money', t: 'Финансы', i: 'wallet', r: ['owner'] },
   { id: 'settings', t: 'Настройки', s: 'Опции', i: 'cog', r: ['owner'] }
 ];
 const navFor = all => NAV.filter(n => n.r.includes(R().r) && (all || !(n.hide || []).includes(R().r)));
-const home = () => ({ owner: 'dash', mgr: 'clients', wh: 'stock' }[R().r] || 'dash');
+const home = () => ({ owner: 'dash', mgr: 'clients', wh: 'stock', adm: 'stock' }[R().r] || navFor(1)[0]?.id || 'dash');
 const brand = `<a class="brand" href="#"><span class="logo">${ic('pot', 20)}</span><span>Посуда · учёт<small>Эфиры, склад, финансы</small></span></a>`;
 function shell() {
   const r = R(), nav = navFor();
@@ -810,12 +838,12 @@ function shell() {
   $('#top').innerHTML = `${brand}<nav class="nav" aria-label="Разделы">${nav.map(n => `<a href="#${n.id}" data-id="${n.id}">${ic(n.i, 17)}<span class="t">${n.t}</span>${n.s ? `<span class="ts">${n.s}</span>` : ''}${n.b ? `<span class="cnt"></span>` : ''}</a>`).join('')}</nav><div class="sp"></div>
     ${r.r === 'owner' || r.r === 'mgr' ? `<label class="search">${ic('search', 16)}<input id="q" placeholder="Клиент, телефон, № заказа" autocomplete="off" aria-label="Поиск по клиентам"><kbd>⌘K</kbd></label>` : ''}
     ${r.r !== 'none' ? `<span class="live" id="clock"></span>
-    ${r.r === 'mgr' ? `<button class="btn" data-act="new">${ic('plus', 16)}<span class="t">Новый клиент</span></button>` : r.r === 'wh' ? `<button class="btn" data-act="inc">${ic('cart', 16)}<span class="t">Закуп</span></button>` : ''}` : ''}
+    ${r.r === 'mgr' ? `<button class="btn" data-act="new">${ic('plus', 16)}<span class="t">Новый клиент</span></button>` : r.r === 'wh' ? `<button class="btn" data-act="inc">${ic('cart', 16)}<span class="t">Закуп</span></button>` : r.r === 'adm' ? `<button class="btn" data-act="aexp">${ic('plus', 16)}<span class="t">Расход</span></button>` : ''}` : ''}
     ${r.r === 'none' ? '' : `<button class="btn ghost thelp" data-act="tour" data-arg="menu" title="Видеоинструкция">${PLAY_I}<span class="t">Инструкция</span></button>`}
     ${r.r === 'none' ? '' : `<button class="me" data-act="menu" aria-haspopup="true" aria-label="Профиль"><span class="av">${r.r === 'owner' ? 'ВЛ' : ini(who_)}</span><span class="mt"><b>${esc(r.r === 'owner' ? 'Владелец' : fn(who_))}</b><small>${r.r === 'owner' ? 'все разделы' : ROLES[who_.role] || ''}</small></span></button>`}`;
   const q = $('#q');
   if (q) q.addEventListener('keydown', e => { if (e.key === 'Enter') { S.oq = e.target.value; e.target.value = ''; S.pf = 'all'; S.cf = 'all'; if (R().r === 'owner') S.per = '30'; go(R().r === 'mgr' ? 'clients' : 'sales'); render(); } });
-  $('#bar').innerHTML = G() ? `<div class="asbar demo">${ic('eye', 16)}<span><b>Демо</b> · вы вошли как ${r.r === 'owner' ? 'владелец' : esc(fn(who(r.id))) + ', ' + esc(ROLES[who(r.id).role] || '').toLowerCase()}. Изменения видны только вам.</span><span class="sp"></span><div class="chips">${[['', 'Владелец'], [MGR()[0]?.id, 'Менеджер'], [WHS()[0]?.id, 'Склад']].filter(x => x[0] !== undefined).map(([id, t]) => `<button class="chip${(S.as || '') === id ? ' on' : ''}" data-act="as" data-arg="${id}">${t}</button>`).join('')}</div><button class="mini" data-act="guest" data-arg="">Выйти</button></div>` : r.as ? `<div class="asbar">${ic('eye', 16)}<span>Вы смотрите систему глазами: <b>${esc(who(r.id).n)}</b>, ${esc(ROLES[who(r.id).role] || '').toLowerCase()}</span><button class="mini" data-act="as" data-arg="">Вернуться к владельцу</button></div>` : '';
+  $('#bar').innerHTML = G() ? `<div class="asbar demo">${ic('eye', 16)}<span><b>Демо</b> · вы вошли как ${r.r === 'owner' ? 'владелец' : esc(fn(who(r.id))) + ', ' + esc(ROLES[who(r.id).role] || '').toLowerCase()}. Изменения видны только вам.</span><span class="sp"></span><div class="chips">${[['', 'Владелец'], [MGR()[0]?.id, 'Менеджер'], [ADM1()?.id, 'Админ'], [WH1()?.id, 'Склад']].filter(x => x[0] !== undefined).map(([id, t]) => `<button class="chip${(S.as || '') === id ? ' on' : ''}" data-act="as" data-arg="${id}">${t}</button>`).join('')}</div><button class="mini" data-act="guest" data-arg="">Выйти</button></div>` : r.as ? `<div class="asbar">${ic('eye', 16)}<span>Вы смотрите систему глазами: <b>${esc(who(r.id).n)}</b>, ${esc(ROLES[who(r.id).role] || '').toLowerCase()}</span><button class="mini" data-act="as" data-arg="">Вернуться к владельцу</button></div>` : '';
   tick();
 }
 function tick() { const c = $('#clock'); if (c) { const t = new Date(); c.textContent = `${dL(TODAY())}, ${WDL[(t.getDay() + 6) % 7]} · ${hm()}`; } }
@@ -912,9 +940,9 @@ function loadScreen() {
   return `<div class="center">${ic('lock', 28)}<h2>Нет доступа к данным</h2><p class="sub">Откройте эту страницу в Claude под своим аккаунтом. Если вы сотрудник — попросите владельца поделиться ссылкой с вами.</p></div>`;
 }
 function demoScreen() {
-  const m = MGR()[0], w = WHS()[0], card = (a, i, t, d) => `<button class="dm1" data-act="guest" data-arg="${a}"><span class="ico">${ic(i, 22)}</span><span><b>${t}</b><small>${d}</small></span>${ic('arrow', 16)}</button>`;
+  const m = MGR()[0], w = WH1(), a = ADM1(), card = (a, i, t, d) => `<button class="dm1" data-act="guest" data-arg="${a}"><span class="ico">${ic(i, 22)}</span><span><b>${t}</b><small>${d}</small></span>${ic('arrow', 16)}</button>`;
   return `<div class="center wide demo"><span class="dtag">Демо-версия</span><h2>Попробуйте систему изнутри</h2><button class="btn tvid" data-act="tour" data-arg="menu">${PLAY_I}Смотреть видеоинструкцию</button><p class="sub">Выберите, за кого войти. Можно создавать карточки клиентов, вносить закуп товара и расходы склада — всё работает по-настоящему. Ваши изменения видны только вам и сбросятся, когда вы закроете страницу.</p>
-    <div class="dms">${card('owner', 'grid', 'Владелец', 'чистая прибыль по дням, продажи и клиенты, заказы, закуп, финансы')}${m ? card(m.id, 'inbox', 'Менеджер · ' + esc(fn(m)), 'карточка клиента: товары, адрес, оплата, своя комиссия') : ''}${w ? card(w.id, 'box', 'Склад', 'закуп с фото накладной, мелкие расходы, доставка и отправка заказов') : ''}</div>
+    <div class="dms">${card('owner', 'grid', 'Владелец', 'чистая прибыль по дням, продажи и клиенты, заказы, закуп, финансы')}${m ? card(m.id, 'inbox', 'Менеджер · ' + esc(fn(m)), 'карточка клиента: товары, адрес, оплата, своя комиссия') : ''}${a ? card(a.id, 'wallet', 'Администратор · ' + esc(fn(a)), 'закуп, остатки на складе, отгрузки по городам, расходы') : ''}${w ? card(w.id, 'box', 'Склад · ' + esc(fn(w)), 'доставка по Алматы, отправка в города с фото') : ''}</div>
     ${ME.id ? `<button class="lnk" data-act="guest" data-arg="staff" style="margin-top:8px">Я сотрудник — запросить доступ</button>` : ''}</div>`;
 }
 function gateScreen() {
@@ -1049,9 +1077,9 @@ const prOpts = () => [['', '— не знаю, уточню —'], ...SPR().map(
 function orderForm(o) {
   const items = o && its(o).length ? its(o).map(x => ({ ...x })) : [{ it: SPR()[0]?.id, q: 1 }];
   const city = o?.city || SET().cities[0]?.n || '', P0 = o ? pinfo(o) : { m: 'Kaspi', bank: '', term: 0, mode: 'full', pre: 0 }, pm0 = P0.m === 'Банк' && TOPB.includes(P0.bank) ? 'top' : P0.m, ch0 = pm0 === 'top' ? P0.bank : pm0;
-  const row = (x, i, n) => `<div class="irow" data-i="${i}"><select name="it${i}" aria-label="Товар">${opts(SPR().map(p => [p.id, `${p.n} — ${tg(p.p)}`]), x.it)}</select><input name="q${i}" type="number" min="1" step="1" value="${x.q}" aria-label="Количество" inputmode="numeric"><span class="iq">шт</span><button type="button" class="ib sm" data-rm="${i}" aria-label="Убрать товар"${n < 2 ? ' disabled' : ''}>${ic('x', 15)}</button></div>`;
+  const row = (x, i, n) => `<div class="irow" data-i="${i}"><select name="it${i}" aria-label="Товар">${opts(SPR().map(p => [p.id, p.p ? `${p.n} — ${tg(p.p)}` : p.n]), x.it)}</select><input name="q${i}" type="number" min="1" step="1" value="${x.q}" aria-label="Количество" inputmode="numeric"><span class="iq">шт</span><button type="button" class="ib sm" data-rm="${i}" aria-label="Убрать товар"${n < 2 ? ' disabled' : ''}>${ic('x', 15)}</button></div>`;
   const segOf = (nm, list, cur, lab) => `<div class="seg" role="radiogroup" aria-label="${lab}">${list.map(([v, l]) => `<label class="chip${v === cur ? ' on' : ''}" data-${nm}="${v}"><input type="radio" name="${nm}" value="${v}"${v === cur ? ' checked' : ''}>${l}</label>`).join('')}</div>`;
-  const seg = `<div class="fl full"><span>Как оплатил</span>${segOf('pay', [['Наличные', 'Наличные'], ['Kaspi', 'Kaspi'], ...TOPB.map(b => [b, b]), ['Банк', 'Другой банк'], ['Рассрочка', 'Рассрочка']], ch0, 'Способ оплаты')}</div>
+  const seg = `<div class="fl full"><span>Как оплатил</span>${segOf('pay', [['Наличные', 'Наличные'], ['Kaspi', 'Kaspi'], ...TOPB.map(b => [b, TOPL[b] || b]), ...(pm0 === 'Банк' ? [['Банк', 'Другой банк']] : []), ['Рассрочка', 'Рассрочка']], ch0, 'Способ оплаты')}</div>
     <label class="fl full pbank"${pm0 === 'Банк' ? '' : ' style="display:none"'}>Какой банк<select name="bank">${opts(BANKS.filter(b => !TOPB.includes(b)), pm0 === 'Банк' && P0.bank ? P0.bank : BANKS.filter(b => !TOPB.includes(b))[0])}</select></label>
     <div class="fl full pinst"${pm0 === 'Рассрочка' ? '' : ' style="display:none"'}><span>Рассрочка: банк и срок</span><div class="prow"><select name="rbank" aria-label="Банк рассрочки">${opts(RBANKS, P0.m === 'Рассрочка' && P0.bank ? P0.bank : RBANKS[0])}</select><select name="term" aria-label="Срок рассрочки">${opts(TERMS.map(t => [String(t), t + ' мес']), String(P0.term || 12))}</select></div><small>Банк перечисляет магазину всю сумму, клиент платит банку частями</small></div>
     <div class="fl full pmode"${pm0 === 'Рассрочка' ? ' style="display:none"' : ''}><span>Сколько оплатил</span>${segOf('pmode', [['full', 'Оплачено 100%'], ['pre', 'Предоплата, остаток при получении'], ['cod', 'Всё при получении']], P0.mode, 'Сколько оплачено')}</div>`;
@@ -1137,6 +1165,7 @@ function incForm(k) {
   const p0 = prod(k || P[0].id), sups = SET().sups.length ? SET().sups : ['—'];
   form('Закуп товара', 'Что купили у поставщика, сколько штук и на какую сумму, и фото накладной. Цена за штуку посчитается сама. Запись сразу увидит владелец.', [
     { k: 'it', l: 'Товар', t: 'select', o: P.map(p => [p.id, p.n]), v: p0.id, w: 1 },
+    { k: 'nt', l: 'Состав набора, комментарий', t: 'area', ph: 'Что входит в набор в этот раз: например, 3 кастрюли 2/3/4 л, сковорода 26 см, 2 крышки', w: 1, h2: 'Состав наборов меняется — распишите подробно, что именно привезли' },
     { k: 'q', l: 'Количество, шт', t: 'number', v: 10, req: 1, min: 1 },
     { k: 'v', l: 'Сумма закупа, ₸', t: 'number', v: 10 * (p0.b || 0), req: 1, min: 1, h2: 'Сколько заплатили за всё' },
     { k: 'sup', l: 'Поставщик', t: 'select', o: sups, w: 1 },
@@ -1146,10 +1175,12 @@ function incForm(k) {
   ], async (d, frm) => {
     const p = prod(d.it), q = Math.max(1, Math.round(+d.q || 1)), v = Math.round(+d.v || 0);
     if (!v) { toast(`${ic('alert', 16)}Укажите сумму закупа`); return false; }
+    const nt = String(d.nt || '').trim();
+    if (!p.gift && !nt) { toast(`${ic('alert', 16)}Распишите состав набора в комментарии`); $('[name="nt"]', frm).focus(); return false; }
     if (!frm._inv) { toast(`${ic('camera', 16)}Сфотографируйте накладную`); $('.invup', frm).classList.add('need'); return false; }
     const inv = await saveInv(frm._inv); if (!inv) return false;
     const b = Math.round(v / q), by = d.who || lastWho() || R().id || null; if (by) keepWho(by);
-    if (!await put('purchases/' + uid('pu'), { d: TODAY(), t: hm(), it: p.id, q, b, v, who: by, sup: d.sup, inv })) return false;
+    if (!await put('purchases/' + uid('pu'), { d: TODAY(), t: hm(), it: p.id, q, b, v, who: by, sup: d.sup, inv, ...(nt ? { nt } : {}) })) return false;
     await put('products/' + p.id, { st: (D.products[p.id]?.st || 0) + q, b }, 'update');
     toast(`${ic('check', 16)}Закуп записан: «${esc(p.n)}» × ${q} на ${tg(v)}`);
   }, frm => {
@@ -1163,6 +1194,22 @@ function incForm(k) {
     box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } });
     calc();
   });
+}
+/* Куда отгрузили: по городам за период */
+function cityCard(done, sent, P) {
+  const m = {}; [...done, ...sent].forEach(o => { const c = o.city || '—', x = m[c] || (m[c] = { n: 0, q: 0, v: 0, c: 0 }); x.n++; x.q += qty(o); x.v += o.sum || 0; x.c += dlCost(o); });
+  const r = Object.entries(m).sort((a, b) => b[1].n - a[1].n), tq = sum(r.map(([, x]) => x.q));
+  return `<div class="card"><div class="ch"><div><h3>Куда отгрузили</h3><div class="sub">${P.ll} · ${r.length} ${plw(r.length, 'город', 'города', 'городов')} · ${num(tq)} шт товара</div></div></div>
+    ${r.map(([c, x]) => `<div class="li"><div class="ico ${isLoc({ city: c }) ? 'good' : 'info'}">${ic(isLoc({ city: c }) ? 'pin' : 'truck', 18)}</div><div class="tx"><b>${esc(c)}</b><span>${x.n} ${plw(x.n, 'заказ', 'заказа', 'заказов')} · ${num(x.q)} шт · ${isLoc({ city: c }) ? 'доставка бесплатно' : x.c ? 'доставка ' + tg(x.c) : 'доставку платят клиенты'}</span></div><div class="am">${tg(x.v)}</div></div>`).join('') || empty('За период ничего не отгрузили', 'Отметки «Доставлено» и «Отправлено» появятся здесь', 'truck')}</div>`;
+}
+/* Остатки на складе: сколько есть, сколько отгрузили и закупили за период */
+function restCard(T, P) {
+  const row = p => { const st = p.st || 0, out = T.it[p.id] || 0, inq = T.inq[p.id] || 0, low = st <= 3;
+    return `<div class="li cl rst" data-act="prod" data-arg="${p.id}">${p.gift ? `<div class="ico info">${ic('gift', 18)}</div>` : pi(p)}<div class="tx"><b>${esc(p.n)}</b><span>отгружено ${num(out)} · закуплено ${num(inq)}${p.b ? ` · закуп ${tg(p.b)}` : ''}</span></div><div class="am ${st <= 0 ? 'bad-t' : low ? 'warn-t' : ''}">${num(st)}<small>шт</small></div></div>`; };
+  const sp = SPR(), gf = GIFTS(), sq = sum(sp.map(p => Math.max(0, p.st || 0))), gq = sum(gf.map(p => Math.max(0, p.st || 0))), low = [...sp, ...gf].filter(p => (p.st || 0) <= 3).length;
+  return `<div class="card" style="margin-top:14px"><div class="ch"><div><h3>Остатки на складе</h3><div class="sub">сейчас: наборов ${num(sq)} шт · подарков ${num(gq)} шт${low ? ` · заканчивается: ${low}` : ''} · отгружено и закуплено — ${P.ll}</div></div></div>
+    <div class="grid g11 rgrid"><div><div class="grp-t">Наборы</div>${sp.map(row).join('') || empty('Наборов пока нет', 'Владелец добавляет их в настройках', 'box')}</div>
+    <div><div class="grp-t">Подарки</div>${gf.map(row).join('') || empty('Подарков пока нет', 'Владелец добавляет их в настройках', 'gift')}</div></div></div>`;
 }
 /* Фото: сжимаем до разумного размера и сохраняем. В демо и в инструкции — только в браузере */
 async function shrink(file, max) {
@@ -1191,7 +1238,7 @@ function invModal(k) {
   const pic = u ? `<a href="${esc(u)}" target="_blank" rel="noopener" class="invbig"><img src="${esc(u)}" alt="Фото накладной"></a>`
     : demo ? `<div class="invdemo"><div class="ih"><b>НАКЛАДНАЯ № ${esc(String(k).replace(/\D/g, '').slice(-4) || '0001')}</b><span>${dL(x.d)}</span></div><div class="ir"><span>Поставщик</span><b>${esc(x.sup || '—')}</b></div><div class="ir"><span>Получатель</span><b>Склад · ${esc(fn(who(x.who)))}</b></div><table><tr><th>Товар</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr><tr><td>${esc(p.n)}</td><td>${x.q}</td><td>${num(v / (x.q || 1))}</td><td>${num(v)}</td></tr></table><div class="it2">Итого: <b>${tg(v)}</b></div><div class="sg"><span>Отпустил ______</span><span>Принял ______</span></div><small>Пример накладной в демо-данных</small></div>`
     : `<div class="hint">${ic('alert', 16)}<span>К этому закупу фото накладной не прикрепили.</span></div>`;
-  sheet('Накладная', `${esc(p.n)} × ${x.q} · ${tg(v)}`, `${pic}<div class="facts" style="margin-top:14px"><div>Дата<b>${dS(x.d)}, ${x.t || ''}</b></div><div>Поставщик<b>${esc(x.sup || '—')}</b></div><div>Цена за штуку<b>${tg(v / (x.q || 1))}</b></div><div>Записал<b>${esc(fn(who(x.who)))}</b></div></div>${u ? `<a class="btn ghost" style="margin-top:14px;justify-content:center" href="${esc(u)}" target="_blank" rel="noopener">${ic('eye', 16)}Открыть фото целиком</a>` : ''}`);
+  sheet('Накладная', `${esc(p.n)} × ${x.q} · ${tg(v)}`, `${pic}${x.nt ? `<div class="hint">${ic('note', 16)}<span><b>Состав набора:</b> ${esc(x.nt)}</span></div>` : ''}<div class="facts" style="margin-top:14px"><div>Дата<b>${dS(x.d)}, ${x.t || ''}</b></div><div>Поставщик<b>${esc(x.sup || '—')}</b></div><div>Цена за штуку<b>${tg(v / (x.q || 1))}</b></div><div>Записал<b>${esc(fn(who(x.who)))}</b></div></div>${u ? `<a class="btn ghost" style="margin-top:14px;justify-content:center" href="${esc(u)}" target="_blank" rel="noopener">${ic('eye', 16)}Открыть фото целиком</a>` : ''}`);
 }
 /* Склад: мелкие расходы — скотч, коробки, инструменты */
 const WPICK = ['Скотч', 'Коробки', 'Стрейч-плёнка', 'Пакеты', 'Инструменты', 'Маркеры'];
@@ -1208,6 +1255,28 @@ function wexpForm() {
     toast(`${ic('check', 16)}Расход записан: ${esc(d.n.trim())} — ${tg(v)}`);
   }, frm => {
     $$('[data-pick]', frm).forEach(b => b.onclick = () => { $$('[data-pick]', frm).forEach(x => x.classList.toggle('on', x === b)); const n = $('[name="n"]', frm); n.value = b.dataset.pick; n.dispatchEvent(new Event('input', { bubbles: true })); $('[name="v"]', frm).focus(); });
+  });
+}
+/* Администратор: новый расход по статье */
+function aexpForm(c0) {
+  const c = ADMN.includes(c0) ? c0 : ADMN[0], pay = x => x === 'Зарплата' || x === 'Аванс';
+  form('Новый расход', 'Выберите статью, сумму и дату. Расход сразу увидит владелец. Зарплата, аванс и аренда сохраняются как выплаты — оклады уже распределены по дням в прибыли.', [
+    { t: 'html', h: `<div class="fl full"><span>Статья</span><div class="seg acs" role="radiogroup" aria-label="Статья">${ADMN.map(x => `<label class="chip${x === c ? ' on' : ''}" data-ac="${esc(x)}"><input type="radio" name="c" value="${esc(x)}"${x === c ? ' checked' : ''}>${esc(x)}</label>`).join('')}</div></div>` },
+    { k: 'v', l: 'Сумма, ₸', t: 'number', v: '', req: 1, min: 1 },
+    { k: 'd', l: 'Дата', t: 'date', v: TODAY() },
+    { k: 'to', l: 'Кому', t: 'select', o: [['', '— выберите сотрудника —'], ['all', 'Всей команде'], ...STAFF().map(s => [s.id, `${s.n} · ${(ROLES[s.role] || '').toLowerCase()}`])], w: 1 },
+    { k: 'n', l: 'Комментарий', ph: 'Например: таргет на вечерний эфир', w: 1 }
+  ], async d => {
+    const v = Math.round(+d.v || 0); if (!v) { toast(`${ic('alert', 16)}Укажите сумму`); return false; }
+    const cc = ADMN.includes(d.c) ? d.c : c, to = pay(cc) ? d.to : '';
+    if (pay(cc) && !to) { toast(`${ic('alert', 16)}Выберите, кому выплатили`); return false; }
+    const e = { d: d.d || TODAY(), t: hm(), c: cc, n: String(d.n || '').trim() || (to && to !== 'all' ? `${cc}: ${who(to).n}` : cc), v, by: R().id || null };
+    if (to) e.to = to;
+    if (!await put('expenses/' + uid('e'), e)) return false;
+    toast(`${ic('check', 16)}${esc(cc)}: ${tg(v)} записано`);
+  }, frm => {
+    const sync = () => { const cc = ($('[name="c"]:checked', frm) || {}).value || c; $$('[data-ac]', frm).forEach(l => l.classList.toggle('on', l.dataset.ac === cc)); $('[name="to"]', frm).closest('.fl').style.display = pay(cc) ? '' : 'none'; };
+    frm.addEventListener('change', e => { if (e.target.name === 'c') { sync(); $('[name="v"]', frm).focus(); } }); sync();
   });
 }
 /* Отвезли заказ: кто доставил и взяли ли доплату */
@@ -1293,9 +1362,9 @@ function orderModal(k, re) {
   const btns = [];
   if (r === 'mgr' && sale) btns.push(`<button class="btn ghost" data-act="edit" data-arg="${o._k}">${ic('edit', 16)}Изменить</button>`);
   if (r === 'mgr' && ow) btns.push(`<button class="btn" data-act="pp" data-arg="${o._k}">${ic('check', 16)}Доплата получена</button>`);
-  if (r === 'wh' && needDlv(o)) btns.push(`<button class="btn" data-act="dlvd" data-arg="${o._k}">${ic('check', 16)}Доставлено</button>`);
+  if ((r === 'wh' || r === 'adm') && needDlv(o)) btns.push(`<button class="btn" data-act="dlvd" data-arg="${o._k}">${ic('check', 16)}Доставлено</button>`);
   if (o.sh && o.sh.ph) btns.push(`<button class="btn ghost" data-act="shph" data-arg="${o._k}">${ic('camera', 16)}Фото отправки</button>`);
-  if (r === 'wh' && needShip(o)) btns.push(`<button class="btn" data-act="shipd" data-arg="${o._k}">${ic('truck', 16)}Отправлено</button>`);
+  if ((r === 'wh' || r === 'adm') && needShip(o)) btns.push(`<button class="btn" data-act="shipd" data-arg="${o._k}">${ic('truck', 16)}Отправлено</button>`);
   SH = () => orderModal(k, true);
   sheet(o.n, `<span class="msub">Заказ №${o.no}${payB(o)}</span>`,
     `${items}<div class="facts">${facts}</div>${o.note ? `<div class="hint">${ic('note', 16)}<span>${esc(o.note)}</span></div>` : ''}
@@ -1308,7 +1377,7 @@ function prodModal(k, re) {
   SH = () => prodModal(k, true);
   sheet(p.n, `${esc(p.art || '')}${p.pcs ? ` · ${p.pcs} ${plw(p.pcs, 'предмет', 'предмета', 'предметов')} в наборе` : ''}`,
     `<div class="facts"><div>Цена продажи<b>${tg(p.p)}</b></div>${isO() ? `<div>Закуп<b>${tg(p.b)}</b></div><div>Маржа с набора<b>${tg(p.p - p.b)}</b></div>` : ''}<div>Продано за 7 дней<b>${num(T7.it[p.id] || 0)} шт</b></div><div>Продано за 30 дней<b>${num(T30.it[p.id] || 0)} шт</b></div><div>Закуплено за 30 дней<b>${num(T30.inq[p.id] || 0)} шт</b></div></div>
-    <h4 style="margin:18px 0 4px">Последние закупы</h4>${pus.map(x => `<div class="li${x.inv ? ' cl' : ''}"${x.inv ? ` data-act="inv" data-arg="${x._k}"` : ''}><div class="ico info">${ic(x.inv ? 'note' : 'cart', 18)}</div><div class="tx"><b>${x.q}\u00a0шт на ${tg(pv(x))}</b><span>${dS(x.d)} ${x.t || ''}${x.sup && x.sup !== '—' ? ' · ' + esc(x.sup) : ''}${x.who ? ' · ' + esc(fn(who(x.who))) : ''}</span></div><div class="am">${tg(Math.round(pv(x) / (x.q || 1)))}<small>за шт</small></div></div>`).join('') || '<p class="sub">Закупов пока не было</p>'}`, re);
+    <h4 style="margin:18px 0 4px">Последние закупы и состав</h4>${pus.map(x => `<div class="li${x.inv ? ' cl' : ''}"${x.inv ? ` data-act="inv" data-arg="${x._k}"` : ''}><div class="ico info">${ic(x.inv ? 'note' : 'cart', 18)}</div><div class="tx"><b>${x.q}\u00a0шт на ${tg(pv(x))}</b><span>${dS(x.d)} ${x.t || ''}${x.sup && x.sup !== '—' ? ' · ' + esc(x.sup) : ''}${x.who ? ' · ' + esc(fn(who(x.who))) : ''}</span>${x.nt ? `<span class="pnt">${esc(x.nt)}</span>` : ''}</div><div class="am">${tg(Math.round(pv(x) / (x.q || 1)))}<small>за шт</small></div></div>`).join('') || '<p class="sub">Закупов пока не было</p>'}`, re);
 }
 /* Настройки */
 async function saveSet(patch) { const s = { ...SET(), ...patch }; return put('settings/main', s); }
@@ -1329,7 +1398,7 @@ function giftForm(id) {
   const g = id ? prod(id) : null;
   form(g ? g.n : 'Новый подарок', 'Подарок клиент выбирает к заказу. Склад закупает его как обычный товар — в «Закупе товара».', [
     { k: 'n', l: 'Название подарка', v: g?.n, req: 1, w: 1, ph: 'Например: разделочная доска' },
-    { k: 'b', l: 'Цена закупа за штуку, ₸', t: 'number', v: g?.b ?? '', req: 1 },
+    { k: 'b', l: 'Последняя цена закупа, ₸', t: 'number', v: g?.b ?? '', h2: 'Меняется сама при каждом закупе — склад указывает цену поставщика' },
     ...(g ? [] : [{ k: 'st', l: 'Сколько сейчас на складе, шт', t: 'number', v: 0 }])
   ], async d => {
     const x = { n: d.n.trim(), b: Math.round(+d.b || 0), p: 0, gift: true, i: 'gift', art: 'ПД' };
@@ -1344,7 +1413,7 @@ function prodForm(id) {
     { k: 'art', l: 'Артикул', v: p?.art || 'НБ-' + (101 + PR().length) },
     { k: 'pcs', l: 'Предметов в наборе', t: 'number', v: p?.pcs ?? '' },
     { k: 'p', l: 'Цена продажи, ₸', t: 'number', v: p?.p ?? '', req: 1 },
-    { k: 'b', l: 'Цена закупа, ₸', t: 'number', v: p?.b ?? '', req: 1 },
+    { k: 'b', l: 'Последняя цена закупа, ₸', t: 'number', v: p?.b ?? '', h2: 'Меняется сама при каждом закупе — склад указывает цену поставщика' },
     { k: 'i', l: 'Значок', t: 'select', o: PICONS, v: p?.i || 'pot' },
     ...(p ? [] : [{ k: 'st', l: 'Остаток сейчас, шт', t: 'number', v: 0 }])
   ], async d => {
@@ -1387,7 +1456,7 @@ function menu(btn) {
   if (!m.hidden) { m.hidden = true; return; }
   const b = btn.getBoundingClientRect();
   m.innerHTML = ME.owner || G()
-    ? `<div class="mh">Смотреть систему глазами сотрудника</div><button data-act="as" data-arg="" class="${!r.as ? 'on' : ''}">${ic('user', 16)}Владелец — все разделы</button>${STAFF().filter(s => s.role === 'mgr' || s.role === 'wh').map(s => `<button data-act="as" data-arg="${s.id}" class="${S.as === s.id ? 'on' : ''}"><span class="avs">${ini(s)}</span>${esc(s.n)} · ${ROLES[s.role].toLowerCase()}</button>`).join('')}<div class="mh">Так вы проверите, что увидит каждый, не выходя из своего аккаунта.</div>`
+    ? `<div class="mh">Смотреть систему глазами сотрудника</div><button data-act="as" data-arg="" class="${!r.as ? 'on' : ''}">${ic('user', 16)}Владелец — все разделы</button>${STAFF().filter(s => ['mgr', 'wh', 'adm'].includes(s.role)).map(s => `<button data-act="as" data-arg="${s.id}" class="${S.as === s.id ? 'on' : ''}"><span class="avs">${ini(s)}</span>${esc(s.n)} · ${ROLES[s.role].toLowerCase()}</button>`).join('')}<div class="mh">Так вы проверите, что увидит каждый, не выходя из своего аккаунта.</div>`
     : `<div class="mh">${esc(ME.name || '')}</div><div class="mh">Вы работаете как ${esc(who(r.id).n)}. Сменить профиль может владелец в настройках.</div>`;
   m.style.top = b.bottom + 8 + 'px'; m.style.right = Math.max(8, innerWidth - b.right) + 'px';
   m.hidden = false;
@@ -1400,7 +1469,7 @@ function toast(h, ms = 3600) { const t = $('#toast'); t.innerHTML = h; t.classLi
 const OPS = new Set(['new', 'edit', 'pp', 'inc', 'wexp', 'delpu']);
 const ACT = {
   new: () => { closeM(); orderForm(); }, exp: a => { closeM(); expForm(a); }, close: closeM,
-  inc: k => { closeM(); incForm(k); }, wexp: () => { closeM(); wexpForm(); }, dlvd: k => { closeM(); dlvForm(k); }, shipd: k => { closeM(); shipForm(k); }, shph: k => shPhoto(k),
+  inc: k => { closeM(); incForm(k); }, wexp: () => { closeM(); wexpForm(); }, dlvd: k => { closeM(); dlvForm(k); }, aexp: c => { closeM(); aexpForm(c); }, shipd: k => { closeM(); shipForm(k); }, shph: k => shPhoto(k),
   alx: k => alDrop(k), allmv: () => { S.allMv = !S.allMv; render(false); },
   go: s => go(s), ord: k => orderModal(k), prod: k => prodModal(k),
   edit: k => { const o = ORD().find(x => x._k === k); if (o) { closeM(); orderForm(o); } },
@@ -1485,7 +1554,7 @@ function tbRestore() {
 }
 function setRole(r) {
   if (!(ME.owner || G())) return;
-  const id = r === 'mgr' ? MGR()[0]?.id : r === 'wh' ? WHS()[0]?.id : '';
+  const id = r === 'mgr' ? MGR()[0]?.id : r === 'wh' ? WH1()?.id : r === 'adm' ? ADM1()?.id : '';
   if ((S.as || '') !== (id || '')) { S.as = id || ''; S.s = ''; shellKey = ''; render(false); }
 }
 async function goTo(s) {
@@ -1676,6 +1745,7 @@ function tourList() {
   return [
     ['owner', 'Как владелец видит бизнес', 'чистая прибыль по дням, продажи и клиенты, заказы, закуп, финансы', 'grid'],
     ['mgr', 'Как работает менеджер', 'карточка клиента: товары, адрес, оплата, предоплата и доплата', 'inbox'],
+    ['adm', 'Как работает администратор', 'закуп, остатки, отгрузки по городам, расходы по статьям', 'wallet'],
     ['wh', 'Как работает склад', 'закуп, мелкие расходы, доставка и отправка — кто что сделал', 'box']
   ].filter(([k]) => all || k === r);
 }
@@ -1690,6 +1760,7 @@ function tourHere() {
   const r = R().r;
   if (r === 'mgr') return tourStart('mgr');
   if (r === 'wh') return tourStart('wh');
+  if (r === 'adm') return tourStart('adm');
   tourStart('owner', S.s);
 }
 
@@ -1768,12 +1839,26 @@ const TOURS = {
       { ch, live: 1, el: () => DLG() || card(), t: 'Вся информация о клиенте', x: 'Нажмите на карточку — откроется всё: телефон, адрес, товары, оплата и история. Ошиблись — «Изменить».', do: async () => { await tap(card); } }
     ];
   },
+  adm: () => {
+    const ch = 'Администратор';
+    return [
+      { ch, live: 1, role: 'adm', go: 'stock', per: 'today', el: () => $('#view .lead'), t: 'Три вкладки: «Склад», «Доставка», «Расходы»', x: 'Администратор отвечает за склад и закуп: видит остатки, что отгрузили и куда, и записывает расходы по статьям. Владелец видит всё сразу.' },
+      { ch, live: 1, el: () => DLG() || $('#view .wact [data-act="inc"]'), t: 'Закуп по цене поставщика', x: 'Купили товар — «Закуп товара»: какой набор, его состав в комментарии, сколько штук, за какую сумму и фото накладной. Цена у поставщика меняется — указываете ту, по которой купили, система сама посчитает цену за штуку.',
+        do: async () => { await tap(() => $('#view .wact [data-act="inc"]')); await pickIn('it', 1); await typeIn('nt', '4 кастрюли, казан 6 л, набор ножей, 4 крышки'); await setNum(await need(() => $('#modal [name="q"]')), 12); await setNum($('#modal [name="v"]'), 540000); const fi = await need(() => $('#modal #invf')); if (fi) { await point($('#modal .invup')); await tw(500); fakeInv(fi, prod($('#modal [name="it"]').value).n); } await tw(1200); await tap(() => $('#sbm')); } },
+      { ch, live: 1, el: () => H3('Остатки на складе'), t: 'Остатки на складе', x: 'Сколько каждого набора и подарка сейчас на складе, сколько отгрузили и закупили за период и последняя цена закупа. Мало осталось — цифра жёлтая, закончилось — красная.' },
+      { ch, live: 1, go: 'dlv', per: 'yest', el: () => H3('Куда отгрузили'), t: 'Отгрузки по городам', x: 'Во вкладке «Доставка» — что развезли по ' + CITY0 + ' и отправили в другие города: сколько заказов и штук в каждый город и сколько заплатили за доставку. Выше — заказы, которые ещё ждут.' },
+      { ch, live: 1, go: 'adm', per: 'today', el: () => $('#view .acat'), t: 'Расходы по статьям', x: 'Вкладка «Расходы»: зарплата, аванс, аренда, продвижение эфиров, таргет, продукты, расходники, рабочие телефоны. Нажимаете на статью — открывается запись.' },
+      { ch, live: 1, el: () => DLG() || H3('Журнал расходов'), t: 'Записать расход', x: 'Например, таргет: сумма, дата и комментарий. Для зарплаты и аванса ещё выбираете, кому выплатили.',
+        do: async () => { await tap(() => $('#view .acat [data-arg="Таргет"]')); await setNum(await need(() => $('#modal [name="v"]')), 25000); await typeIn('n', 'Таргет на вечерний эфир'); await tw(500); await tap(() => $('#sbm')); } },
+      { ch, live: 1, el: () => H3('Журнал расходов'), t: 'Владелец видит каждую запись', x: 'Расход появился в журнале с датой, статьёй и вашим именем. Владелец видит его в «Финансах», реклама и расходы сразу попадают в чистую прибыль.' }
+    ];
+  },
   wh: () => {
     const ch = 'Склад';
     return [
       { ch, live: 1, role: 'wh', go: 'stock', per: 'today', el: () => $('#view .lead'), t: 'Две вкладки: «Склад» и «Доставка»', x: 'Аккаунт у склада один на всех ребят. «Склад» — записывать закуп и мелкие расходы, «Доставка» — отмечать, что отвезли по ' + CITY0 + ' и отправили в другие города. Каждый раз выбираете себя — владелец видит, кто что сделал.' },
-      { ch, live: 1, el: () => DLG() || $('#view .wact [data-act="inc"]'), t: 'Закуп товара', x: 'Привезли товар — «Закуп товара»: выбираем, что купили, сколько штук и на какую сумму. Цена за штуку посчитается сама.',
-        do: async () => { await tap(() => $('#view .wact [data-act="inc"]')); await pickIn('it', 2); await setNum(await need(() => $('#modal [name="q"]')), 20); await setNum($('#modal [name="v"]'), 960000); await point($('#modal #calc')); await tw(500); } },
+      { ch, live: 1, el: () => DLG() || $('#view .wact [data-act="inc"]'), t: 'Закуп товара', x: 'Привезли товар — «Закуп товара»: выбираем набор, под ним расписываем его состав — он меняется, — потом сколько штук и на какую сумму. Цена за штуку посчитается сама.',
+        do: async () => { await tap(() => $('#view .wact [data-act="inc"]')); await pickIn('it', 2); await typeIn('nt', '3 кастрюли 2/3/4 л, сковорода 26 см, 3 крышки'); await setNum(await need(() => $('#modal [name="q"]')), 20); await setNum($('#modal [name="v"]'), 960000); await point($('#modal #calc')); await tw(500); } },
       { ch, live: 1, el: () => $('#modal .invup')?.closest('.fl') || DLG(), t: 'Фото накладной', x: 'Нажимаем «Сфотографировать накладную» — открывается камера телефона. Фото сохраняется в системе вместе с закупом, владелец его видит.',
         do: async () => { const fi = await need(() => $('#modal #invf')); if (fi) { await point($('#modal .invup')); await tw(500); fakeInv(fi, prod($('#modal [name="it"]').value).n); } await tw(1200); await tap(() => $('#sbm')); } },
       { ch, live: 1, el: () => H3('Журнал закупа'), t: 'Запись в журнале', x: 'Закуп появился в журнале вместе с фото накладной: что купили, сколько, по какой цене и кто записал. Владелец видит это сразу.' },

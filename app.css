@@ -716,3 +716,20 @@ a[href^="tel:"],.lc .meta.tel{white-space:nowrap}
 .lc .meta.dpm.cl{background:#FFF4E5;color:#7A4500}.lc .meta.dpm.cl b{color:#7A4500}
 .lc .meta.dpm .i{flex:none;margin-top:2px}
 .li.jr .am small{font-size:11.5px;color:var(--mute);font-weight:500;white-space:nowrap}
+/* Администратор: статьи расходов, остатки */
+.acat{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.acat .dm1{min-height:64px}
+@media(max-width:1100px){.acat{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.acat{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.acat .dm1{padding:10px;gap:8px}.acat .dm1>.i:last-child{display:none}.acat .dm1 .ico{width:34px;height:34px}.acat .dm1 b{font-size:13.5px}.acat .dm1 small{font-size:11.5px}}
+.seg.acs{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:720px){.seg.acs{grid-template-columns:repeat(2,minmax(0,1fr))}.seg.acs .chip{font-size:13.5px;padding:0 6px;text-align:center;line-height:1.15}}
+.rgrid{gap:6px 28px}
+.li.rst .am small{display:block;font-size:11px;color:var(--mute);font-weight:500}
+.li.jr .js.jnt{display:flex;gap:6px;align-items:flex-start;color:var(--ink);background:var(--card2);border-radius:8px;padding:5px 8px;margin:2px 0}
+.li.jr .js.jnt .i{flex:none;margin-top:2px;color:var(--mute)}
+.li .tx .pnt{display:block;font-size:12.5px;color:var(--ink);background:var(--card2);border-radius:8px;padding:4px 8px;margin-top:4px}
+.li.jr .js.jnt{grid-area:n}
+.li.jr:has(.jnt){grid-template-areas:"i t a" "i n n" "i s d"}
+@media(max-width:720px){.li.jr:has(.jnt){grid-template-areas:"i t a" "i n n" "i s s" "i . d"}}
+/* Узкий телефон: шапка в одну строку при трёх кнопках */
+@media(max-width:360px){html[data-v] .top{gap:6px}.top .live:empty{display:none}.top .btn{width:40px}.top .me{flex:none}}

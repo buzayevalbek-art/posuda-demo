@@ -152,6 +152,17 @@ const SHV = ['Казпочта', 'CDEK', 'Яндекс Доставка', 'Ав�
 const shLine = o => o.sh ? `Отправил(а) ${fn(who(o.sh.w))} · ${o.sh.svc || ''}${o.sh.trk ? ' · трек ' + o.sh.trk : ''} · ${o.sh.d === TODAY() ? 'сегодня' : dS(o.sh.d)}` : 'Ждёт отправки';
 const wayLine = o => isLoc(o) ? dvLine(o) : shLine(o);
 const wayDone = o => isLoc(o) ? !!o.dv : !!o.sh;
+/* Кто платит за доставку: по Алматы бесплатно (везут свои ребята), в города — мы или клиент при получении */
+const DPAY = [['we', 'Мы'], ['cl', 'Клиент']];
+const dpay = o => isLoc(o) ? 'loc' : o.dp === 'cl' ? 'cl' : 'we';
+const dlCost = o => dpay(o) === 'we' ? (o.sh && o.sh.c != null ? o.sh.c : (o.dl || 0)) : 0;
+const dpLine = o => dpay(o) === 'loc' ? 'Бесплатно — развозят ребята склада' : dpay(o) === 'cl' ? 'Клиент, при получении' : `Мы, за свой счёт · ${tg(dlCost(o))}`;
+const dpShort = o => dpay(o) === 'cl' ? 'платит клиент' : `за наш счёт ${tg(dlCost(o))}`;
+const shUrl = o => o.sh && o.sh.ph ? (o.sh.ph.url || (o.sh.ph.id ? '/_blob/' + o.sh.ph.id : '')) : '';
+const photoBox = (id, b, sm) => `<label class="invup" tabindex="0"><input type="file" accept="image/*" capture="environment" id="${id}" aria-label="${b}"><span class="iu-e">${ic('camera', 22)}<b>${b}</b><small>${sm}</small></span><img class="iu-p" alt="${b}" hidden><span class="iu-x" hidden>Переснять</span></label>`;
+const wirePhoto = (frm, id) => { const fi = $('#' + id, frm), box = fi.closest('.invup');
+  fi.addEventListener('change', () => { const f = fi.files && fi.files[0]; if (!f) return; frm._inv = f; const im = $('.iu-p', box); im.src = URL.createObjectURL(f); im.hidden = false; $('.iu-x', box).hidden = false; $('.iu-e', box).hidden = true; box.classList.remove('need'); box.classList.add('has'); });
+  box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fi.click(); } }); };
 /* Общий аккаунт склада: человек выбирает себя, телефон запоминает выбор */
 const lastWho = () => { let v = ''; try { v = localStorage.getItem('who') || ''; } catch { /* */ } return WHS().some(x => x.id === v) ? v : (R().r === 'wh' && WHS().some(x => x.id === R().id) ? R().id : WHS()[0]?.id || ''); };
 const keepWho = id => { try { localStorage.setItem('who', id); } catch { /* */ } };
@@ -166,7 +177,7 @@ const GIFTS = () => memo('gfs', () => PR().filter(p => p.gift));
 /* Стоимость подарка в заказе: цена закупа на момент продажи */
 const giftC = o => o.gid ? (o.gb ?? prod(o.gid).b ?? 0) : 0;
 const prod = id => D.products[id] ? { ...D.products[id], id } : { id, n: 'Набор удалён', p: 0, b: 0, st: 0, i: 'box', art: '' };
-const DLV = c => (SET().cities.find(x => x.n === c) || {}).c || 0;
+const DLV = c => isLoc({ city: c }) ? 0 : (SET().cities.find(x => x.n === c) || {}).c || 0;
 const ORD = () => ent('orders');
 const its = o => o.items || [];
 const itxt = o => its(o).map(x => `${prod(x.it).n} × ${x.q}`).join(', ');
@@ -259,7 +270,7 @@ function idx() {
       const sdy = isSale(o) ? sday(o) : null;
       if (sdy) {
         const s = g(sdy), c = (o.sum || 0) * cmr(o.m), y = mg(s, o.m);
-        s.ord++; s.rev += o.sum || 0; s.dl += o.dl || 0; s.cm += c; y.ord++; y.rev += o.sum || 0; y.cm += c;
+        s.ord++; s.rev += o.sum || 0; s.dl += dlCost(o); s.cm += c; y.ord++; y.rev += o.sum || 0; y.cm += c;
         const lr = sum(its(o).map(x => x.q * (prod(x.it).p || 0)));
         for (const x of its(o)) { const c = (x.b ?? prod(x.it).b) * x.q; s.cogs += c; s.it[x.it] = (s.it[x.it] || 0) + x.q; s.ic[x.it] = (s.ic[x.it] || 0) + c; s.iv[x.it] = (s.iv[x.it] || 0) + (lr ? x.q * (prod(x.it).p || 0) * (o.sum || 0) / lr : 0); }
         if (o.gid) { const c = giftC(o); s.gf += c; s.it[o.gid] = (s.it[o.gid] || 0) + 1; s.ic[o.gid] = (s.ic[o.gid] || 0) + c; }
@@ -518,7 +529,7 @@ const VIEWS = {
       `${dL(d)}, ${wd(d)}. ${num(u)} шт товара на ${tg(v)}. ${hist ? 'За этот день в системе сохранён только итог, без карточек клиентов.' : 'Нажмите на карточку, чтобы увидеть, что заказал клиент, адрес и оплату.'}`, '',
       kpi('Заказов', n, 'num', dl.toLowerCase()) + kpi('Товара', u, 'sht', 'штук в заказах') + kpi('На сумму', v, 'big', `средний чек ${tg(n ? v / n : 0)}`, 'hero'),
       `<div class="pbar"><div class="chips">${chip(d === t, 'oday', t, 'Сегодня')}${chip(d === y, 'oday', y, 'Вчера')}</div><div class="dr dnav${d < y ? ' on' : ''}"><button class="ib sm" data-act="oday" data-arg="${addD(d, -1)}" aria-label="Предыдущий день">‹</button><label>День <input type="date" data-chg="oday" value="${d}" max="${t}" aria-label="Выбрать день"></label><button class="ib sm" data-act="oday" data-arg="${d < t ? addD(d, 1) : t}" aria-label="Следующий день"${d >= t ? ' disabled' : ''}>›</button></div></div>`) + `
-    ${(() => { const w = ORD().filter(o => needDlv(o) || needShip(o)), dd = ORD().filter(o => o.dv && o.dv.d === d), ss = ORD().filter(o => o.sh && o.sh.d === d); return `<div class="card dvsum" style="margin-bottom:14px"><div class="ch"><div><h3>Доставка и отправка</h3><div class="sub">${dl}: по ${CITY0} ${dd.length} · в города ${ss.length} · ждут ${w.length}</div></div><a class="lnk" href="#dlv">Подробно ${ic('arrow', 14)}</a></div>
+    ${(() => { const w = ORD().filter(o => needDlv(o) || needShip(o)), dd = ORD().filter(o => o.dv && o.dv.d === d), ss = ORD().filter(o => o.sh && o.sh.d === d); return `<div class="card dvsum" style="margin-bottom:14px"><div class="ch"><div><h3>Доставка и отправка</h3><div class="sub">${dl}: по ${CITY0} ${dd.length} · в города ${ss.length} · ждут ${w.length}</div><div class="sub">Доставка за наш счёт ${tg(sum(ss.map(dlCost)))} · клиент платит сам: ${ss.filter(o => dpay(o) === 'cl').length} · по ${CITY0} бесплатно</div></div><a class="lnk" href="#dlv">Подробно ${ic('arrow', 14)}</a></div>
       ${WHS().map(x => { const n = dd.filter(o => o.dv.w === x.id).length, m = ss.filter(o => o.sh.w === x.id).length; return `<div class="li"><span class="avs">${ini(x)}</span><div class="tx"><b>${esc(x.n)}</b><span>доставил(а) ${n} · отправил(а) ${m}</span></div><div class="am">${n + m}</div></div>`; }).join('')}</div>`; })()}
     <div class="card" style="margin-bottom:14px"><div class="ch"><div><h3>Заказы по дням</h3><div class="sub">Последние 14 дней · нажмите на день</div></div></div>
       <div class="dbars">${days.map(z => `<button class="db${z.k === d ? ' on' : ''}" data-act="oday" data-arg="${z.k}" title="${dL(z.k)}: ${z.n} ${plw(z.n, 'заказ', 'заказа', 'заказов')}"><b>${z.n}</b><i style="height:${Math.max(4, z.n / mx * 70)}px"></i><span>${+z.k.slice(8)}</span></button>`).join('')}</div></div>
@@ -566,7 +577,7 @@ const VIEWS = {
     const done = ORD().filter(o => o.dv && o.dv.d >= P.a && o.dv.d <= P.b), sent = ORD().filter(o => o.sh && o.sh.d >= P.a && o.sh.d <= P.b);
     const take = sum(wait.map(owe)), got = sum(done.map(o => o.dv.v || 0)), all = wait.length + ship.length;
     const kp = kpi('Ждут', all, 'num', `по ${CITY0} ${wait.length} · в города ${ship.length}`, 'hero')
-      + kpi(`Доставили по ${CITY0}`, done.length, 'num', P.ll) + kpi('Отправили в города', sent.length, 'num', P.ll) + kpi('Взяли доплату', got, 'big', take ? `ещё взять ${tg(take)}` : 'при получении');
+      + kpi(`Доставили по ${CITY0}`, done.length, 'num', P.ll) + kpi('Отправили в города', sent.length, 'num', `за доставку заплатили ${tg(sum(sent.map(dlCost)))}`) + kpi('Взяли доплату', got, 'big', take ? `ещё взять ${tg(take)}` : 'при получении');
     const head = o => `<div class="lt"><span class="sub">№${o.no} · ${sday(o) === TODAY() ? 'сегодня' : dS(sday(o))} ${o.shT || o.t || ''}</span>`;
     const body = o => `<div class="meta">${esc(o.n)}</div>
       <div class="meta tel">${ic('phone', 13)}<a href="tel:${esc(String(o.ph || '').replace(/[^\d+]/g, ''))}">${esc(o.ph)}</a></div>
@@ -580,7 +591,8 @@ const VIEWS = {
     const scard = o => { const ow = owe(o); return `<div class="lc dvc shc" data-act="ord" data-arg="${o._k}" tabindex="0" role="button" aria-label="Заказ ${o.no}">
       ${head(o)}${badge(ow ? 'Наложенный ' + tg(ow) : 'Оплачено', ow ? 'warn' : 'good', false)}</div>
       <div class="dva">${ic('truck', 18)}<b>${esc(o.city || 'Город не указан')}</b></div>
-      <div class="meta">${ic('pin', 13)}<span>${esc(o.adr || 'адрес не указан')}</span></div>${body(o)}
+      <div class="meta">${ic('pin', 13)}<span>${esc(o.adr || 'адрес не указан')}</span></div>
+      <div class="meta dpm ${dpay(o)}">${ic('wallet', 13)}<span>${dpay(o) === 'cl' ? 'Доставку оплачивает <b>клиент</b> — отправить с оплатой получателем' : `Доставку оплачиваем <b>мы</b>${o.dl ? ' · около ' + tg(o.dl) : ''}`}</span></div>${body(o)}
       ${wh ? `<div class="la"><button class="btn wide" data-act="shipd" data-arg="${o._k}">${ic('truck', 16)}Отправлено</button></div>` : ''}</div>`; };
     const hist = [...done.map(o => ({ o, k: 'dv', x: o.dv })), ...sent.map(o => ({ o, k: 'sh', x: o.sh }))].sort((a, b) => (b.x.d + b.x.t) > (a.x.d + a.x.t) ? 1 : -1);
     const team = WHS().map(x => { const a = done.filter(o => o.dv.w === x.id), b = sent.filter(o => o.sh.w === x.id); return { x, n: a.length, m: b.length, v: sum(a.map(o => o.dv.v || 0)) }; }).sort((a, b) => (b.n + b.m) - (a.n + a.m));
@@ -595,7 +607,7 @@ const VIEWS = {
       ${ship.length ? `<div class="cgrid">${ship.map(scard).join('')}</div>` : empty('Все посылки отправлены', 'Заказы в другие города появятся здесь сразу после продажи', 'truck')}</div>
     <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Доставили и отправили</h3><div class="sub">${P.ll} · ${hist.length} ${plw(hist.length, 'заказ', 'заказа', 'заказов')}</div></div></div>
-        ${hist.slice(0, S.allMv ? hist.length : 12).map(({ o, k, x }) => `<div class="li jr cl" data-act="ord" data-arg="${o._k}"><div class="ico ${k === 'dv' ? 'good' : 'info'}">${ic(k === 'dv' ? 'check' : 'truck', 18)}</div><b class="jt">${k === 'dv' ? esc(o.adr || o.city) : esc(o.city) + ' · ' + esc(x.svc || '')}</b><div class="am">${x.v ? '+' + tg(x.v) : ''}</div><span class="js">${x.d === TODAY() ? 'сегодня' : dS(x.d)} ${x.t || ''} · №${o.no} · ${esc(o.n)} · ${k === 'dv' ? 'доставил(а)' : 'отправил(а)'} <b>${esc(fn(who(x.w)))}</b>${x.trk ? ' · трек ' + esc(x.trk) : ''}${x.n ? ' · ' + esc(x.n) : ''}</span></div>`).join('') || empty('За период ничего не доставили и не отправили', 'Отметки «Доставлено» и «Отправлено» появятся здесь', 'truck')}
+        ${hist.slice(0, S.allMv ? hist.length : 12).map(({ o, k, x }) => `<div class="li jr cl" data-act="ord" data-arg="${o._k}">${k === 'sh' && x.ph ? `<button class="ico thumb" data-act="shph" data-arg="${o._k}" aria-label="Фото отправки">${shUrl(o) ? `<img src="${esc(shUrl(o))}" alt="">` : ic('camera', 18)}</button>` : `<div class="ico ${k === 'dv' ? 'good' : 'info'}">${ic(k === 'dv' ? 'check' : 'truck', 18)}</div>`}<b class="jt">${k === 'dv' ? esc(o.adr || o.city) : esc(o.city) + ' · ' + esc(x.svc || '')}</b><div class="am">${x.v ? '+' + tg(x.v) : k === 'sh' ? (dpay(o) === 'cl' ? '<small>платит клиент</small>' : '−' + tg(dlCost(o))) : ''}</div><span class="js">${x.d === TODAY() ? 'сегодня' : dS(x.d)} ${x.t || ''} · №${o.no} · ${esc(o.n)} · ${k === 'dv' ? 'доставил(а)' : 'отправил(а)'} <b>${esc(fn(who(x.w)))}</b>${x.trk ? ' · трек ' + esc(x.trk) : ''}${x.n ? ' · ' + esc(x.n) : ''}</span></div>`).join('') || empty('За период ничего не доставили и не отправили', 'Отметки «Доставлено» и «Отправлено» появятся здесь', 'truck')}
         ${hist.length > 12 ? `<button class="mini" data-act="allmv" style="margin-top:10px">${S.allMv ? 'Свернуть' : `Показать все ${hist.length}`}</button>` : ''}</div>
       <div class="card"><div class="ch"><div><h3>Кто сколько</h3><div class="sub">${P.ll} · доставил по ${CITY0} и отправил в города</div></div></div>
         ${team.map(t => `<div class="li"><span class="avs">${ini(t.x)}</span><div class="tx"><b>${esc(t.x.n)}</b><span>доставил(а) ${t.n} · отправил(а) ${t.m}${t.v ? ` · доплата ${tg(t.v)}` : ''}</span></div><div class="am">${t.n + t.m}<small>${plw(t.n + t.m, 'заказ', 'заказа', 'заказов')}</small></div></div>`).join('') || empty('Ребят склада пока нет', 'Добавьте их в настройках с ролью «Склад»', 'user')}</div>
@@ -661,7 +673,7 @@ const VIEWS = {
       ${GIFTS().map(g => `<div class="li cl" data-act="gedit" data-arg="${g.id}"><div class="ico info">${ic('gift', 18)}</div><div class="tx"><b>${esc(g.n)}</b><span>закуп ${tg(g.b || 0)} · на складе ${num(free(g))}\u00a0шт</span></div><div class="am">${ic('edit', 16)}</div></div>`).join('') || '<p class="sub">Добавьте подарки, которые клиент может выбрать</p>'}</div>
     <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Доставка по городам</h3><div class="sub">Подставляется в заказ при выборе города</div></div><button class="mini acc" data-act="city">${ic('plus', 14)}Город</button></div>
-        <div class="cities">${s.cities.map((c, i) => `<button class="cty" data-act="city" data-arg="${i}"><span>${esc(c.n)}</span><b>${tg(c.c)}</b></button>`).join('')}</div></div>
+        <div class="cities">${s.cities.map((c, i) => `<button class="cty" data-act="city" data-arg="${i}"><span>${esc(c.n)}</span><b>${isLoc({ city: c.n }) ? 'бесплатно' : tg(c.c)}</b></button>`).join('')}</div></div>
       <div class="card"><div class="ch"><div><h3>Постоянные расходы и план</h3><div class="sub">Участвуют в расчёте чистой прибыли каждого дня</div></div><button class="mini" data-act="fixed">${ic('edit', 14)}Изменить</button></div>
         <div class="facts f2" style="margin-top:0"><div>Аренда в месяц<b>${tg(s.rent)}</b></div><div>Оклады в месяц<b>${tg(salM())}</b></div><div>Упаковка на заказ<b>${tg(s.pack)}</b></div><div>Комиссия Kaspi / банка<b>${pc(s.ck)}</b></div><div>План выручки на месяц<b>${s.plan ? big(s.plan) : 'не задан'}</b></div><div>Время эфиров<b>${esc((s.live || []).join(', ') || '—')}</b></div></div>
         <div class="ch" style="margin:16px 0 8px"><h3>Поставщики</h3></div><p class="sub" style="margin:0">${esc(s.sups.join(' · ') || 'не указаны')}</p></div>
@@ -1052,7 +1064,9 @@ function orderForm(o) {
     { k: 'gift', l: 'Подарок, который выбрал клиент', t: 'select', o: [['', '— выберите подарок —'], ...GIFTS().map(g => { const f = free(g) + (g.id === o?.gid ? 1 : 0); return [g.id, `${g.n} · ${f > 0 ? `на складе ${f}\u00a0шт` : 'нет на складе'}`]; }), ['none', NOG]], v: o ? (o.gid || (o.gift ? 'none' : '')) : '', req: 1, w: 1, h2: 'Подарок спишется со склада, его закупочная цена — в расходы' },
     { k: 'sum', l: 'Сумма заказа, ₸', t: 'number', v: o?.sum ?? '', h2: 'Считается по ценам, можно изменить при скидке', w: 1 },
     { k: 'city', l: 'Город', t: 'select', o: SET().cities.map(c => c.n), v: city },
-    { k: 'dlc', l: 'Стоимость доставки, ₸', t: 'number', v: o ? (o.dl ?? DLV(city)) : DLV(city), h2: 'Подставляется по городу, можно изменить' },
+    { t: 'html', h: `<div class="fl full dpw"${isLoc({ city }) ? ' style="display:none"' : ''}><span>Кто оплачивает доставку</span>${segOf('dp', DPAY, o?.dp === 'cl' ? 'cl' : 'we', 'Кто оплачивает доставку')}</div>
+      <div class="fl full dloc"${isLoc({ city }) ? '' : ' style="display:none"'}><div class="hint">${ic('truck', 16)}<span>По ${CITY0} доставка бесплатная: заказ отвезут ребята со склада.</span></div></div>` },
+    { k: 'dlc', l: 'Стоимость доставки, ₸', t: 'number', v: o && !isLoc(o) ? (o.dl ?? DLV(city)) : DLV(city), h2: 'Подставляется по городу, можно изменить' },
     { k: 'adr', l: 'Адрес', v: o?.adr, ph: 'Улица, дом, квартира', req: 1, w: 1 },
     { t: 'html', h: seg },
     { t: 'html', h: `<label class="fl full prepay" for="f-pre"${P0.mode === 'pre' && pm0 !== 'Рассрочка' ? '' : ' style="display:none"'}>Предоплата, ₸<input id="f-pre" name="pre" type="number" min="0" step="1" inputmode="decimal" value="${P0.mode === 'pre' ? P0.pre : ''}" placeholder="Сколько клиент оплатил сейчас"><small>Остаток клиент заплатит при получении — он посчитается ниже</small></label>` },
@@ -1070,9 +1084,9 @@ function orderForm(o) {
     if (mode === 'pre' && pre >= s) { mode = 'full'; pre = s; }
     const post = s - pre, bank = tb ? d.pay : pm === 'Банк' ? d.bank : pm === 'Рассрочка' ? d.rbank : null, term = pm === 'Рассрочка' ? +d.term : null;
     const gp = d.gift && d.gift !== 'none' ? prod(d.gift) : null;
-    const base = { n: d.n.trim(), ph, src: d.src, items: merged, gift: gp ? gp.n : NOG, gid: gp ? gp.id : null, gb: gp ? (o && o.gid === gp.id && o.gb != null ? o.gb : gp.b || 0) : 0, sum: s, city: d.city, adr: d.adr.trim(), dl: d.dlc === '' || d.dlc == null ? DLV(d.city) : Math.max(0, Math.round(+d.dlc || 0)), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
+    const base = { n: d.n.trim(), ph, src: d.src, items: merged, gift: gp ? gp.n : NOG, gid: gp ? gp.id : null, gb: gp ? (o && o.gid === gp.id && o.gb != null ? o.gb : gp.b || 0) : 0, sum: s, city: d.city, adr: d.adr.trim(), dp: isLoc({ city: d.city }) ? null : d.dp === 'cl' ? 'cl' : 'we', dl: isLoc({ city: d.city }) ? 0 : d.dlc === '' || d.dlc == null ? DLV(d.city) : Math.max(0, Math.round(+d.dlc || 0)), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
     const pl = pm === 'Банк' ? `${bank}, карта` : pm === 'Рассрочка' ? `рассрочка ${bank}, ${term} мес` : pm;
-    const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')}${gp ? ' + подарок: ' + gp.n : ''} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`}`;
+    const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')}${gp ? ' + подарок: ' + gp.n : ''} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`} · доставка: ${base.dp === 'cl' ? 'платит клиент' : base.dp === 'we' ? 'за наш счёт ' + tg(base.dl) : 'по ' + CITY0 + ', бесплатно'}`;
     if (o) {
       if (!await put('orders/' + o._k, { ...base, log: [...(o.log || []), logE('Карточка изменена', what)] }, 'update')) return false;
       if (isSale(o)) await stockMove(o, base);
@@ -1098,6 +1112,11 @@ function orderForm(o) {
       $('.pmode', frm).style.display = pm() === 'Рассрочка' ? 'none' : '';
       $$('[data-pay]', frm).forEach(l => l.classList.toggle('on', l.dataset.pay === pm()));
       $$('[data-pmode]', frm).forEach(l => l.classList.toggle('on', l.dataset.pmode === m));
+      const loc = isLoc({ city: g('city').value }), dp = ($('[name="dp"]:checked', frm) || {}).value || 'we', dw = g('dlc').closest('.fl');
+      $('.dpw', frm).style.display = loc ? 'none' : ''; $('.dloc', frm).style.display = loc ? '' : 'none'; dw.style.display = loc ? 'none' : '';
+      $$('[data-dp]', frm).forEach(l => l.classList.toggle('on', l.dataset.dp === dp));
+      dw.firstChild.textContent = dp === 'cl' ? 'Примерная стоимость доставки, ₸' : 'Стоимость доставки, ₸';
+      $('small', dw).textContent = dp === 'cl' ? 'Клиент платит службе сам при получении — в наши расходы не идёт' : 'Платим мы — пойдёт в расходы. Подставляется по городу';
       $('#calc').innerHTML = `<div>Товаров<b>${sum(a.map(x => x.q))}\u00a0шт</b></div><div>Сумма<b>${tg(s)}</b></div>
         <div class="pos">Оплачено сейчас<b>${tg(pre)}</b></div><div class="${s - pre ? 'warn' : 'pos'}">Остаток при получении<b>${tg(s - pre)}</b></div>`;
     };
@@ -1106,7 +1125,7 @@ function orderForm(o) {
     $('#addit', frm).onclick = () => { const i = Date.now() % 1e6, used = read().map(x => x.p.id), nx = SPR().find(p => !used.includes(p.id)) || SPR()[0]; box.insertAdjacentHTML('beforeend', row({ it: nx?.id, q: 1 }, i, 2)); $$('[data-rm]', frm).forEach(x => x.disabled = false); wire(); price(); };
     g('sum').addEventListener('input', () => { touched = true; calc(); });
     g('pre').addEventListener('input', calc);
-    frm.addEventListener('change', e => { if (e.target.name === 'city') g('dlc').value = DLV(e.target.value); if (['pay', 'pmode', 'bank', 'rbank', 'term'].includes(e.target.name)) { calc(); if (e.target.name === 'pmode' && md() === 'pre') setTimeout(() => g('pre').focus(), 30); } });
+    frm.addEventListener('change', e => { if (e.target.name === 'city') { g('dlc').value = DLV(e.target.value); calc(); } if (e.target.name === 'dp') calc(); if (['pay', 'pmode', 'bank', 'rbank', 'term'].includes(e.target.name)) { calc(); if (e.target.name === 'pmode' && md() === 'pre') setTimeout(() => g('pre').focus(), 30); } });
     wire(); if (!o || !o.sum) price(); else calc();
     if (!o) $('#sbm span').textContent = 'Готово';
   });
@@ -1153,13 +1172,13 @@ async function shrink(file, max) {
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
   return c;
 }
-async function saveInv(file) {
+async function saveInv(file, nm = 'nakladnaya', lab = 'накладной') {
   let c; try { c = await shrink(file, G() || TV.on || !AS ? 1100 : 1800); } catch { toast(`${ic('alert', 16)}Не получилось открыть фото — сфотографируйте ещё раз`); return null; }
   if (G() || TV.on || !AS) return { url: c.toDataURL('image/jpeg', 0.72) };
-  toast(`${ic('camera', 16)}Загружаем фото накладной…`, 20000);
+  toast(`${ic('camera', 16)}Загружаем фото ${lab}…`, 20000);
   try {
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
-    const a = await AS.upload(new File([blob], `nakladnaya-${TODAY()}.jpg`, { type: 'image/jpeg' }));
+    const a = await AS.upload(new File([blob], `${nm}-${TODAY()}.jpg`, { type: 'image/jpeg' }));
     return { id: a.id, url: a.url };
   } catch (e) { toast(`${ic('alert', 16)}${e && e.message ? esc(e.message) : 'Фото не загрузилось — проверьте интернет и попробуйте ещё раз'}`); return null; }
 }
@@ -1214,20 +1233,35 @@ function dlvForm(k) {
 function shipForm(k) {
   const o = ORD().find(x => x._k === k); if (!o) return;
   let svc0 = 'Казпочта'; try { svc0 = localStorage.getItem('svc') || svc0; } catch { /* */ }
+  const we = dpay(o) === 'we', ow = owe(o);
   form('Отправлено', `№${o.no} · ${esc(o.n)} · ${esc(o.city || '')}`, [
+    { t: 'html', h: `<div class="fl full"><div class="hint ${we ? '' : 'warn'}">${ic(we ? 'wallet' : 'alert', 16)}<span>${we ? `Доставку оплачиваем <b>мы</b>. Запишите, сколько заплатили службе.` : `Доставку оплачивает <b>клиент</b> при получении — отправляйте с оплатой получателем.`}${ow ? ` Наложенный платёж: <b>${tg(ow)}</b>.` : ''}</span></div></div>` },
     { t: 'html', h: whoSeg('Кто отправил') },
     { k: 'svc', l: 'Чем отправили', t: 'select', o: SHV, v: SHV.includes(svc0) ? svc0 : SHV[0] },
     { k: 'trk', l: 'Трек-номер', ph: 'Если есть — клиенту будет проще найти посылку' },
+    ...(we ? [{ k: 'c', l: 'Сколько заплатили за отправку, ₸', t: 'number', v: o.dl || DLV(o.city) || '', req: 1, min: 0, w: 1, h2: 'Пойдёт в расходы на доставку' }] : []),
+    { t: 'html', h: `<div class="fl full"><span>Фото-отчёт</span>${photoBox('shf', 'Сфотографировать отправку', 'квитанцию службы или коробки, которые погрузили')}<small>Обязательно: владелец видит фото в карточке заказа.</small></div>` },
     { k: 'nt', l: 'Комментарий', ph: 'Например: отправили двумя коробками', w: 1 }
-  ], async d => {
-    const w = d.who || lastWho(); if (!w) { toast(`${ic('alert', 16)}Выберите, кто отправил`); return false; } keepWho(w);
-    try { localStorage.setItem('svc', d.svc); } catch { /* */ }
-    const nm = fn(who(w)), trk = String(d.trk || '').trim(), nt = String(d.nt || '').trim();
-    const sh = { w, d: TODAY(), t: hm(), svc: d.svc, ...(trk ? { trk } : {}), ...(nt ? { n: nt } : {}) };
-    const log = [...(o.log || []), logE('Отправлен', `${nm} · ${d.svc}${trk ? ' · трек ' + trk : ''}`)];
-    if (!await put('orders/' + k, { st: 5, sh, log }, 'update')) return false;
+  ], async (d, frm) => {
+    const w = d.who || lastWho(); if (!w) { toast(`${ic('alert', 16)}Выберите, кто отправил`); return false; }
+    if (!frm._inv) { toast(`${ic('camera', 16)}Сфотографируйте отправку: квитанцию или коробки`); $('.invup', frm).classList.add('need'); return false; }
+    const ph = await saveInv(frm._inv, 'otpravka', 'отправки'); if (!ph) return false;
+    keepWho(w); try { localStorage.setItem('svc', d.svc); } catch { /* */ }
+    const nm = fn(who(w)), trk = String(d.trk || '').trim(), nt = String(d.nt || '').trim(), c = we ? Math.max(0, Math.round(+d.c || 0)) : 0;
+    const sh = { w, d: TODAY(), t: hm(), svc: d.svc, ph, ...(we ? { c } : {}), ...(trk ? { trk } : {}), ...(nt ? { n: nt } : {}) };
+    const log = [...(o.log || []), logE('Отправлен', `${nm} · ${d.svc}${trk ? ' · трек ' + trk : ''} · ${we ? 'доставка за наш счёт ' + tg(c) : 'доставку оплатит клиент'} · фото-отчёт`)];
+    if (!await put('orders/' + k, { st: 5, sh, log, ...(we ? { dl: c } : {}) }, 'update')) return false;
     toast(`${ic('check', 16)}№${o.no} отправлен в ${esc(o.city || 'город')} · ${esc(nm)}`);
-  });
+  }, frm => wirePhoto(frm, 'shf'));
+}
+/* Фото-отчёт об отправке. Для демо-записей рисуем пример квитанции */
+function shPhoto(k) {
+  const o = ORD().find(x => x._k === k); if (!o || !o.sh) return;
+  const x = o.sh, u = shUrl(o), cl = dpay(o) === 'cl';
+  const pic = u ? `<a href="${esc(u)}" target="_blank" rel="noopener" class="invbig"><img src="${esc(u)}" alt="Фото отправки"></a>`
+    : x.ph ? `<div class="invdemo"><div class="ih"><b>${esc(x.svc || 'Служба доставки')} · КВИТАНЦИЯ</b><span>${dL(x.d)}, ${x.t || ''}</span></div><div class="ir"><span>Отправитель</span><b>Склад · ${esc(fn(who(x.w)))}</b></div><div class="ir"><span>Получатель</span><b>${esc(o.n)}, ${esc(o.city || '')}</b></div><div class="ir"><span>Мест</span><b>${Math.max(1, Math.ceil(qty(o) / 2))}</b></div>${x.trk ? `<div class="ir"><span>Трек-номер</span><b>${esc(x.trk)}</b></div>` : ''}<div class="ir"><span>Оплата доставки</span><b>${cl ? 'получателем' : 'отправителем · ' + tg(x.c ?? o.dl ?? 0)}</b></div>${owe(o) ? `<div class="ir"><span>Наложенный платёж</span><b>${tg(owe(o))}</b></div>` : ''}<small>Пример квитанции в демо-данных — здесь будет фото, которое сделал склад</small></div>`
+    : `<div class="hint">${ic('alert', 16)}<span>К этой отправке фото не прикрепили.</span></div>`;
+  sheet('Фото отправки', `№${o.no} · ${esc(o.n)} · ${esc(o.city || '')}`, `${pic}<div class="facts" style="margin-top:14px"><div>Отправил(а)<b>${esc(fn(who(x.w)))}</b></div><div>Когда<b>${dS(x.d)}, ${x.t || ''}</b></div><div>Служба<b>${esc(x.svc || '—')}</b></div><div>Трек-номер<b>${esc(x.trk || '—')}</b></div><div>Доставку оплачивает<b>${esc(dpLine(o))}</b></div>${x.n ? `<div>Комментарий<b>${esc(x.n)}</b></div>` : ''}</div>${u ? `<a class="btn ghost" style="margin-top:14px;justify-content:center;width:100%" href="${esc(u)}" target="_blank" rel="noopener">${ic('eye', 16)}Открыть фото целиком</a>` : ''}<button class="btn ghost" style="margin-top:10px;justify-content:center;width:100%" data-act="ord" data-arg="${o._k}">${ic('note', 16)}Карточка заказа</button>`);
 }
 function expForm(arg) {
   const [c0, to0] = String(arg || '').split('|');
@@ -1250,16 +1284,17 @@ function expForm(arg) {
 function orderModal(k, re) {
   const o = ORD().find(x => x._k === k); if (!o) return closeM();
   const r = R().r, own = isO(), P = pinfo(o), ow = owe(o), sale = isSale(o);
-  const net = own && sale ? o.sum - sum(its(o).map(x => (x.b ?? prod(x.it).b) * x.q)) - giftC(o) - (o.dl || 0) - o.sum * (cmr(o.m) + SET().ck / 100) - SET().pack : null;
+  const net = own && sale ? o.sum - sum(its(o).map(x => (x.b ?? prod(x.it).b) * x.q)) - giftC(o) - dlCost(o) - o.sum * (cmr(o.m) + SET().ck / 100) - SET().pack : null;
   const tel = `<a href="tel:${esc(String(o.ph || '').replace(/[^\d+]/g, ''))}">${esc(o.ph)}</a>`;
   const items = its(o).length ? `<div class="pkl big">${its(o).map(x => { const p = prod(x.it); return `<div class="it">${pi(p, 's')}<div class="nm"><b>${esc(p.n)}</b><span>${tg(p.p)} × ${x.q}</span></div><b class="qn">${tg(p.p * x.q)}</b></div>`; }).join('')}<div class="it tot"><div class="nm"><b>Итого к оплате</b><span>${qty(o)} шт</span></div><b class="qn">${tg(o.sum || 0)}</b></div></div>` : '';
   const payF = `<div>Способ оплаты<b>${esc(payL(o))}</b></div><div>Оплата<b class="${ow ? 'warn-t' : 'good-t'}">${P.m === 'Рассрочка' ? 'Банк перечислил 100%' : P.mode === 'full' ? 'Оплачено 100%' : P.mode === 'pre' ? 'Предоплата' : 'При получении'}</b></div>`
     + (P.mode !== 'full' ? `<div>Оплачено сейчас<b>${tg(P.pre)}</b></div><div>При получении<b class="${ow ? 'warn-t' : 'good-t'}">${tg(P.rest)}${ow ? ' · ждём' : ' · получено'}</b></div>` : '');
-  const facts = `<div>Телефон<b>${tel}</b></div><div>Город<b>${esc(o.city || '—')}</b></div><div>Адрес<b>${esc(o.adr || '—')}</b></div><div>Подарок<b>${esc(o.gift || '—')}</b></div><div>Стоимость доставки<b>${tg(o.dl ?? DLV(o.city))}</b></div>${sale ? `<div>${isLoc(o) ? 'Доставка' : 'Отправка'}<b class="${wayDone(o) ? 'good-t' : 'warn-t'}">${esc(wayLine(o))}</b></div>` : ''}${payF}<div>Откуда пришёл<b>${esc(srcN(o.src) || '—')}</b></div><div>Менеджер<b>${esc(fn(who(o.m)))}${own ? ' · ' + tg((o.sum || 0) * cmr(o.m)) : ''}</b></div><div>Дата<b>${dS(sday(o))}, ${o.shT || o.t || ''}</b></div>${net !== null ? `<div>Прибыль с заказа<b class="${net >= 0 ? 'good-t' : 'bad-t'}">${tg(net)}</b></div>` : ''}`;
+  const facts = `<div>Телефон<b>${tel}</b></div><div>Город<b>${esc(o.city || '—')}</b></div><div>Адрес<b>${esc(o.adr || '—')}</b></div><div>Подарок<b>${esc(o.gift || '—')}</b></div><div>Доставку оплачивает<b>${esc(dpLine(o))}</b></div>${sale ? `<div>${isLoc(o) ? 'Доставка' : 'Отправка'}<b class="${wayDone(o) ? 'good-t' : 'warn-t'}">${esc(wayLine(o))}</b></div>` : ''}${payF}<div>Откуда пришёл<b>${esc(srcN(o.src) || '—')}</b></div><div>Менеджер<b>${esc(fn(who(o.m)))}${own ? ' · ' + tg((o.sum || 0) * cmr(o.m)) : ''}</b></div><div>Дата<b>${dS(sday(o))}, ${o.shT || o.t || ''}</b></div>${net !== null ? `<div>Прибыль с заказа<b class="${net >= 0 ? 'good-t' : 'bad-t'}">${tg(net)}</b></div>` : ''}`;
   const btns = [];
   if (r === 'mgr' && sale) btns.push(`<button class="btn ghost" data-act="edit" data-arg="${o._k}">${ic('edit', 16)}Изменить</button>`);
   if (r === 'mgr' && ow) btns.push(`<button class="btn" data-act="pp" data-arg="${o._k}">${ic('check', 16)}Доплата получена</button>`);
   if (r === 'wh' && needDlv(o)) btns.push(`<button class="btn" data-act="dlvd" data-arg="${o._k}">${ic('check', 16)}Доставлено</button>`);
+  if (o.sh && o.sh.ph) btns.push(`<button class="btn ghost" data-act="shph" data-arg="${o._k}">${ic('camera', 16)}Фото отправки</button>`);
   if (r === 'wh' && needShip(o)) btns.push(`<button class="btn" data-act="shipd" data-arg="${o._k}">${ic('truck', 16)}Отправлено</button>`);
   SH = () => orderModal(k, true);
   sheet(o.n, `<span class="msub">Заказ №${o.no}${payB(o)}</span>`,
@@ -1365,7 +1400,7 @@ function toast(h, ms = 3600) { const t = $('#toast'); t.innerHTML = h; t.classLi
 const OPS = new Set(['new', 'edit', 'pp', 'inc', 'wexp', 'delpu']);
 const ACT = {
   new: () => { closeM(); orderForm(); }, exp: a => { closeM(); expForm(a); }, close: closeM,
-  inc: k => { closeM(); incForm(k); }, wexp: () => { closeM(); wexpForm(); }, dlvd: k => { closeM(); dlvForm(k); }, shipd: k => { closeM(); shipForm(k); },
+  inc: k => { closeM(); incForm(k); }, wexp: () => { closeM(); wexpForm(); }, dlvd: k => { closeM(); dlvForm(k); }, shipd: k => { closeM(); shipForm(k); }, shph: k => shPhoto(k),
   alx: k => alDrop(k), allmv: () => { S.allMv = !S.allMv; render(false); },
   go: s => go(s), ord: k => orderModal(k), prod: k => prodModal(k),
   edit: k => { const o = ORD().find(x => x._k === k); if (o) { closeM(); orderForm(o); } },
@@ -1670,6 +1705,14 @@ const fakeInv = (fi, name) => {
   x.font = 'bold 32px sans-serif'; x.fillText('Итого: 960 000 ₸', 110, 620); x.font = '26px sans-serif'; x.fillText('Отпустил ________      Принял ________', 110, 1040);
   c.toBlob(b => { try { const dt = new DataTransfer(); dt.items.add(new File([b], 'nakladnaya.jpg', { type: 'image/jpeg' })); fi.files = dt.files; fi.dispatchEvent(new Event('change', { bubbles: true })); } catch {} }, 'image/jpeg', 0.85);
 };
+const fakeShip = fi => {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 1200; const x = c.getContext('2d');
+  x.fillStyle = '#C9B79C'; x.fillRect(0, 0, 900, 1200); x.fillStyle = '#A88B62'; x.fillRect(120, 520, 660, 560); x.fillStyle = '#8F7550'; x.fillRect(120, 520, 660, 40);
+  x.fillStyle = '#FFFFFF'; x.fillRect(180, 120, 540, 340); x.fillStyle = '#1F2937'; x.font = 'bold 38px sans-serif'; x.fillText('КВИТАНЦИЯ', 220, 190); x.font = '26px sans-serif';
+  x.fillText('Трек: KZ104582731', 220, 250); x.fillText('Дата: ' + dL(TODAY()), 220, 295); x.fillText('Мест: 1', 220, 340); x.fillText('Оплата: отправитель', 220, 385);
+  x.fillStyle = '#FFFFFF'; x.fillRect(330, 720, 240, 130); x.fillStyle = '#1F2937'; x.font = 'bold 30px sans-serif'; x.fillText('ПОСУДА', 380, 800);
+  c.toBlob(b => { try { const dt = new DataTransfer(); dt.items.add(new File([b], 'otpravka.jpg', { type: 'image/jpeg' })); fi.files = dt.files; fi.dispatchEvent(new Event('change', { bubbles: true })); } catch {} }, 'image/jpeg', 0.85);
+};
 const setNum = async (el, v) => { if (!el) return; await point(el); el.value = ''; for (const ch of String(v)) { el.value += ch; el.dispatchEvent(new Event('input', { bubbles: true })); await tw(70); } await tw(250); };
 const TOURS = {
   owner: () => {
@@ -1693,7 +1736,7 @@ const TOURS = {
       { sec: 'sales', ch: ch + ' · Продажи', el: () => $('#view .grid.gtop'), t: 'Оплаты и источники', x: 'Предоплаты и остатки по клиентам, через какой банк платят и откуда клиенты пришли — с какого TikTok эфира, из Instagram, WhatsApp или повторные.' },
       { sec: 'sales', ch: ch + ' · Продажи', el: () => DLG() || $('#view .cgrid .lc'), t: 'Карточка клиента', x: 'Каждая продажа — карточка клиента. Нажимаем — и видим телефон, адрес, что купил, на какую сумму, как оплатил и сколько прибыли принёс заказ.', do: async () => { await tap(() => $('#view .cgrid .lc')); } },
       { sec: 'orders', ch: ch + ' · Заказы', go: 'orders', el: () => $('#view .lead'), t: 'Заказы за день', x: 'Сколько заказов сегодня, сколько штук товара и на какую сумму. Ниже — карточки всех заказов этого дня.' },
-      { sec: 'orders', ch: ch + ' · Заказы', el: () => H3('Доставка и отправка'), t: 'Доставка и отправка', x: 'По ' + CITY0 + ' заказы развозят ребята со склада и отмечают «Доставлено», в другие города — отправляют и отмечают «Отправлено». Здесь видно, кто сколько сделал за день и сколько ещё ждут.' },
+      { sec: 'orders', ch: ch + ' · Заказы', el: () => H3('Доставка и отправка'), t: 'Доставка и отправка', x: 'По ' + CITY0 + ' заказы развозят ребята со склада бесплатно и отмечают «Доставлено». В другие города отправляют службой: каждая отправка — с фото-отчётом, трек-номером и отметкой, кто платит за доставку — мы или клиент. Здесь видно, кто сколько сделал и сколько мы заплатили за доставку.' },
       { sec: 'orders', ch: ch + ' · Заказы', el: () => H3('Заказы по дням'), t: 'Любой день', x: 'Столбики — заказы за последние 14 дней. Нажмите на день или выберите дату — откроются заказы именно этого дня.', do: async () => { await tap(() => $$('#view .dbars .db').slice(-2)[0]); } },
       { sec: 'stock', ch: ch + ' · Склад', go: 'stock', per: '7', el: () => $('#view .k5'), t: 'Сколько ушло на склад', x: 'Сколько склад закупил товара и на какую сумму, сколько потратил на мелочи — скотч, коробки, инструменты. Склад вносит это сам, владелец только смотрит.' },
       { sec: 'stock', ch: ch + ' · Склад', el: () => H3('По дням'), t: 'Закуп по дням', x: 'Каждый день: сколько штук товара закуплено, на какую сумму и сколько ушло на мелочи.' },
@@ -1716,7 +1759,7 @@ const TOURS = {
       { ch, live: 1, el: () => $('#modal #items')?.closest('.fl') || DLG(), t: 'Товары из ассортимента', x: 'Выбираем товар из списка и количество. «Ещё товар» — второй, третий. Сумма считается по ценам сама, при скидке её можно поправить.',
         do: async () => { await pickIn('it0', 2); await tap(() => $('#modal #addit')); const s = await need(() => $$('#modal .irow select')[1]); if (s) await pickIn(s.name, 5); await point($('#modal [name="sum"]')); await tw(600); } },
       { ch, live: 1, el: () => $('#modal [name="gift"]')?.closest('.fl') || DLG(), t: 'Подарок клиенту', x: 'Клиент выбирает себе подарок к заказу — отмечаем, какой. Склад увидит его в карточке и положит в посылку, владелец — сколько каких подарков ушло.', do: async () => { await pickIn('gift', 2); } },
-      { ch, live: 1, el: () => $('#modal [name="city"]')?.closest('.fl') || DLG(), t: 'Город и адрес', x: 'Куда доставить: город и точный адрес.', do: async () => { await pickIn('city', 2); await typeIn('adr', 'пр. Мангилик Ел, 55, кв. 12'); } },
+      { ch, live: 1, el: () => $('#modal [name="city"]')?.closest('.fl') || DLG(), t: 'Город, адрес и доставка', x: 'Куда доставить: город и точный адрес. По ' + CITY0 + ' доставка бесплатная — везут ребята со склада. В другой город выбираете, кто оплачивает доставку: мы за свой счёт или клиент при получении.', do: async () => { await pickIn('city', 2); await typeIn('adr', 'пр. Мангилик Ел, 55, кв. 12'); await tap(() => $('#modal [data-dp="cl"]')); await tw(500); await tap(() => $('#modal [data-dp="we"]')); } },
       { ch, live: 1, el: () => { const a = ['.seg', '.pbank', '.pmode', '.prepay'].map(q => $('#modal ' + q)).filter(e => e && e.offsetParent).map(e => e.closest('.fl') || e); return a.length ? a : DLG(); }, t: 'Как оплатил клиент', x: 'Сначала способ: наличные, Kaspi, Halyk, Freedom, Forte, другой банк или рассрочка с банком и сроком. Потом сколько оплатил: 100%, предоплата или всё при получении. Остаток считается сам.',
         do: async () => { await tap(() => $('#modal [data-pay="Halyk Bank"]')); await tap(() => $('#modal [data-pmode="pre"]')); await setNum(await need(() => $('#modal [name="pre"]')), 50000); await point($('#modal #calc')); await tw(900); } },
       { ch, live: 1, el: () => DLG() || card(), t: 'Готово', x: '«Готово» — карточка клиента появилась в списке, а владелец сразу видит новую продажу у себя.', do: async () => { await tap(() => $('#sbm')); } },
@@ -1740,8 +1783,8 @@ const TOURS = {
       { ch, live: 1, go: 'dlv', el: () => H3('Отвезти по ' + CITY0), t: 'Доставка по ' + CITY0, x: 'Во вкладке «Доставка» сверху — заказы по ' + CITY0 + ', которые ещё не отвезли: адрес, телефон клиента, что везти и сколько взять при получении. Ниже — посылки в другие города.' },
       { ch, live: 1, el: () => DLG() || $('#view .dvc'), t: 'Отвезли — «Доставлено»', x: 'Отдали заказ — «Доставлено». Выбираем себя: аккаунт у склада общий, так видно, кто именно отвёз. Если клиент платил при получении — отмечаем, что взяли доплату.',
         do: async () => { await tap(() => $('#view .dvc [data-act="dlvd"]')); const c = await need(() => $$('#modal .seg.who .chip')[1]); if (c) await tap(() => c); await tw(700); await tap(() => $('#sbm')); } },
-      { ch, live: 1, el: () => DLG() || H3('Отправить в другие города'), t: 'Отправка в другие города', x: 'Посылки в другие города: отправили — «Отправлено». Выбираем себя, службу (Казпочта, CDEK, автобус…) и, если есть, трек-номер.',
-        do: async () => { const b = await need(() => $('#view .shc [data-act="shipd"]')); if (b) { await tap(() => b); const c = await need(() => $$('#modal .seg.who .chip')[2]); if (c) await tap(() => c); await typeIn('trk', 'KZ104582731'); await tw(600); await tap(() => $('#sbm')); } } },
+      { ch, live: 1, el: () => DLG() || H3('Отправить в другие города'), t: 'Отправка в другие города', x: 'На карточке видно, кто оплачивает доставку: мы или клиент. Отправили — «Отправлено»: выбираете себя, службу, трек-номер, сколько заплатили и обязательно фото — квитанцию или погруженные коробки.',
+        do: async () => { const b = await need(() => $('#view .shc [data-act="shipd"]')); if (b) { await tap(() => b); const c = await need(() => $$('#modal .seg.who .chip')[2]); if (c) await tap(() => c); await typeIn('trk', 'KZ104582731'); const fi = await need(() => $('#modal #shf')); if (fi) { await point($('#modal .invup')); await tw(500); fakeShip(fi); } await tw(1200); await tap(() => $('#sbm')); } } },
       { ch, live: 1, el: () => H3('Доставили и отправили'), t: 'Кто что сделал', x: 'Всё, что доставили и отправили, — с адресом или городом, временем и именем. Владелец видит то же самое и считает, кто сколько увёз.' }
     ];
   }

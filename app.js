@@ -121,9 +121,8 @@ const CATS = [
 ];
 const PNL = Object.fromEntries(CATS);
 const ROLES = { mgr: 'Менеджер', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
-const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups: [], live: [], gifts: ['Разделочная доска', 'Набор ножей', 'Прихватки и полотенце', 'Половник и лопатка', 'Контейнеры для специй'] };
+const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups: [], live: [] };
 const NOG = 'Без подарка';
-const giftOpts = () => [...(SET().gifts || []), NOG];
 
 /* ===== Данные ===== */
 const COLS = ['products', 'orders', 'purchases', 'expenses', 'adjust', 'history', 'months', 'access', 'requests'];
@@ -146,6 +145,10 @@ const WHS = () => STAFF().filter(s => s.role === 'wh');
 const cmr = id => (who(id).cm || 0) / 100;
 const salM = () => sum(STAFF().map(s => +s.sal || 0));
 const PR = () => memo('pr', () => ent('products').filter(p => !p.off).map(p => ({ ...p, id: p._k })).sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.n.localeCompare(b.n)));
+const SPR = () => memo('spr', () => PR().filter(p => !p.gift));
+const GIFTS = () => memo('gfs', () => PR().filter(p => p.gift));
+/* Стоимость подарка в заказе: цена закупа на момент продажи */
+const giftC = o => o.gid ? (o.gb ?? prod(o.gid).b ?? 0) : 0;
 const prod = id => D.products[id] ? { ...D.products[id], id } : { id, n: 'Набор удалён', p: 0, b: 0, st: 0, i: 'box', art: '' };
 const DLV = c => (SET().cities.find(x => x.n === c) || {}).c || 0;
 const ORD = () => ent('orders');
@@ -222,7 +225,7 @@ const myName = () => isO() ? 'Владелец' : fn(who(R().id));
 function idx() {
   return memo('idx', () => {
     const days = {};
-    const g = k => days[k] || (days[k] = { k, L: 0, conf: 0, ord: 0, rev: 0, cogs: 0, dl: 0, cm: 0, ad: 0, ex: 0, ref: 0, pu: 0, it: {}, iv: {}, ic: {}, inq: {}, adq: {}, mg: {}, pkr: {}, rs: {} });
+    const g = k => days[k] || (days[k] = { k, L: 0, conf: 0, ord: 0, rev: 0, cogs: 0, gf: 0, dl: 0, cm: 0, ad: 0, ex: 0, ref: 0, pu: 0, it: {}, iv: {}, ic: {}, inq: {}, adq: {}, mg: {}, pkr: {}, rs: {} });
     const mg = (x, m) => x.mg[m] || (x.mg[m] = { L: 0, conf: 0, ord: 0, rev: 0, cm: 0, ref: 0 });
     const add = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = (a[k] || 0) + v; };
     for (const h of ent('history')) {
@@ -243,6 +246,7 @@ function idx() {
         s.ord++; s.rev += o.sum || 0; s.dl += o.dl || 0; s.cm += c; y.ord++; y.rev += o.sum || 0; y.cm += c;
         const lr = sum(its(o).map(x => x.q * (prod(x.it).p || 0)));
         for (const x of its(o)) { const c = (x.b ?? prod(x.it).b) * x.q; s.cogs += c; s.it[x.it] = (s.it[x.it] || 0) + x.q; s.ic[x.it] = (s.ic[x.it] || 0) + c; s.iv[x.it] = (s.iv[x.it] || 0) + (lr ? x.q * (prod(x.it).p || 0) * (o.sum || 0) / lr : 0); }
+        if (o.gid) { const c = giftC(o); s.gf += c; s.it[o.gid] = (s.it[o.gid] || 0) + 1; s.ic[o.gid] = (s.ic[o.gid] || 0) + c; }
         if (o.pk) s.pkr[o.pk] = (s.pkr[o.pk] || 0) + 1;
       }
     }
@@ -252,14 +256,14 @@ function idx() {
     return days;
   });
 }
-const EMPTY = k => ({ k, L: 0, conf: 0, ord: 0, rev: 0, cogs: 0, dl: 0, cm: 0, ad: 0, ex: 0, ref: 0, pu: 0, it: {}, iv: {}, ic: {}, inq: {}, adq: {}, mg: {}, pkr: {}, rs: {} });
+const EMPTY = k => ({ k, L: 0, conf: 0, ord: 0, rev: 0, cogs: 0, gf: 0, dl: 0, cm: 0, ad: 0, ex: 0, ref: 0, pu: 0, it: {}, iv: {}, ic: {}, inq: {}, adq: {}, mg: {}, pkr: {}, rs: {} });
 function dayX(k) {
   const x = idx()[k] || EMPTY(k), s = SET(), n = dim(k);
   const ck = x.rev * (s.ck || 0) / 100, pk = x.ord * (s.pack || 0), sal = salM() / n, rent = (s.rent || 0) / n;
-  const net = x.rev - x.cogs - x.dl - x.cm - ck - pk - x.ad - x.ex - sal - rent;
+  const net = x.rev - x.cogs - x.gf - x.dl - x.cm - ck - pk - x.ad - x.ex - sal - rent;
   return { ...x, ck, pk, sal, rent, net, exp: x.rev - net };
 }
-const KEYS = ['L', 'conf', 'ord', 'rev', 'cogs', 'dl', 'cm', 'ad', 'ex', 'ref', 'pu', 'ck', 'pk', 'sal', 'rent', 'net', 'exp'];
+const KEYS = ['L', 'conf', 'ord', 'rev', 'cogs', 'gf', 'dl', 'cm', 'ad', 'ex', 'ref', 'pu', 'ck', 'pk', 'sal', 'rent', 'net', 'exp'];
 function tot(a, b) {
   const t = Object.fromEntries(KEYS.map(k => [k, 0])); t.it = {}; t.iv = {}; t.ic = {}; t.inq = {}; t.adq = {}; t.mg = {}; t.pk2 = {}; t.rs = {}; t.days = [];
   for (const k of range(a, b)) {
@@ -275,7 +279,7 @@ function tot(a, b) {
 /* Какая часть рабочего дня (10:00–22:00) уже прошла — для прогноза */
 const dayPart = () => { const t = new Date(), h = t.getHours() + t.getMinutes() / 60; return Math.min(1, Math.max(.08, (h - 10) / 12)); };
 const fcMonth = () => { const t = TODAY(), T = tot(mk1(t), addD(t, -1)), d = dayX(t), n = +t.slice(8); return (T.rev + d.rev / dayPart()) / n * dim(t); };
-const EXL = [['cogs', 'Закуп проданного товара'], ['dl', 'Доставка'], ['sal', 'Зарплаты (оклады)'], ['ad', 'Продвижение эфиров'], ['rent', 'Аренда'], ['cm', 'Комиссии менеджерам'], ['pk', 'Упаковка'], ['ck', 'Комиссия Kaspi / банка'], ['ex', 'Бензин, связь, прочее']];
+const EXL = [['cogs', 'Закуп проданного товара'], ['gf', 'Подарки клиентам'], ['dl', 'Доставка'], ['sal', 'Зарплаты (оклады)'], ['ad', 'Продвижение эфиров'], ['rent', 'Аренда'], ['cm', 'Комиссии менеджерам'], ['pk', 'Упаковка'], ['ck', 'Комиссия Kaspi / банка'], ['ex', 'Бензин, связь, прочее']];
 
 /* Склад */
 const reserved = id => memo('res', () => { const r = {}; for (const o of ORD()) if (o.st === 3 || o.st === 4 || o.st === 2) for (const x of its(o)) r[x.it] = (r[x.it] || 0) + x.q; return r; })[id] || 0;
@@ -433,8 +437,8 @@ const VIEWS = {
       <div class="card"><div class="ch"><div><h3>По дням</h3><div class="sub">${P.one ? `7 дней до ${dL(P.b)}` : P.ll} · сколько заработали каждый день</div></div><a class="lnk" href="#money">Подробно ${ic('arrow', 14)}</a></div>
         <div class="scroll"><table class="tbl"><thead><tr><th>День</th><th class="r">Продаж</th><th class="r">Товара</th><th class="r">Выручка</th><th class="r">Закуп товара</th><th class="r">Расходы</th><th class="r">Чистая прибыль</th></tr></thead><tbody>
         ${(P.one ? range(addD(P.b, -6), P.b).map(dayX) : T.days).slice().reverse().map(x => `<tr class="${x.k === P.a && P.one ? 'now' : ''}"><td style="white-space:nowrap">${dS(x.k)}, ${wd(x.k)}</td><td class="r">${num(x.ord)}</td><td class="r">${num(sum(Object.values(x.it)))} шт</td><td class="r">${num(x.rev)}</td><td class="r">${num(x.pu)}</td><td class="r">${num(x.exp)}</td><td class="r"><b class="${x.net >= 0 ? 'good-t' : 'bad-t'}">${num(x.net)}</b></td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><div class="ch"><div><h3>Что продали</h3><div class="sub">${P.ll} · ${num(sum(Object.values(T.it)))} шт на ${big(T.rev)}</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
-        ${Object.entries(T.it).filter(([, q]) => q > 0).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([i, q]) => { const p = prod(i), r = T.iv[i] || 0, c = T.ic[i] || 0; return `<div class="li cl" data-act="prod" data-arg="${i}">${pi(p)}<div class="tx"><b>${esc(p.n)}</b><span>${num(q)} шт · прибыль с продаж ${tg(r - c)}</span></div><div class="am">${tg(r)}<small>выручка</small></div></div>`; }).join('') || empty('За период ничего не продано', 'Продажи менеджеров появятся здесь', 'box')}</div>
+      <div class="card"><div class="ch"><div><h3>Что продали</h3><div class="sub">${P.ll} · ${num(sum(Object.entries(T.it).filter(([i]) => !prod(i).gift).map(([, q]) => q)))} шт на ${big(T.rev)}</div></div><a class="lnk" href="#sales">Продажи ${ic('arrow', 14)}</a></div>
+        ${Object.entries(T.it).filter(([i, q]) => q > 0 && !prod(i).gift).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([i, q]) => { const p = prod(i), r = T.iv[i] || 0, c = T.ic[i] || 0; return `<div class="li cl" data-act="prod" data-arg="${i}">${pi(p)}<div class="tx"><b>${esc(p.n)}</b><span>${num(q)} шт · прибыль с продаж ${tg(r - c)}</span></div><div class="am">${tg(r)}<small>выручка</small></div></div>`; }).join('') || empty('За период ничего не продано', 'Продажи менеджеров появятся здесь', 'box')}</div>
     </div>`;
   },
 
@@ -463,7 +467,7 @@ const VIEWS = {
     const P = per(), q = S.oq.trim().toLowerCase(), all = SALES(P.a, P.b);
     const rev = sum(all.map(o => o.sum || 0)), n = all.length, u = sum(all.map(qty)), wait = all.filter(o => owe(o) > 0), ow = sum(wait.map(owe));
     const by = k => { const r = {}; all.forEach(o => { const x = k(o); r[x] = r[x] || { n: 0, v: 0 }; r[x].n++; r[x].v += o.sum || 0; }); return Object.entries(r).map(([l, x]) => ({ l: esc(l), v: x.v, s: `${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')} · ${pc(rev ? x.v / rev * 100 : 0)}` })).sort((a, b) => b.v - a.v); };
-    const pays = payRows(all, rev), srcs = by(o => srcN(o.src) || 'Не указано'), gifts = (() => { const r = {}; all.forEach(o => { const g = o.gift || 'Не указан'; r[g] = (r[g] || 0) + 1; }); return Object.entries(r).map(([l, v]) => ({ l: esc(l), v, f: v => `${v}\u00a0шт`, s: pc(n ? v / n * 100 : 0) })).sort((a, b) => b.v - a.v); })(), first = memo('fs', () => ORD().filter(isSale).map(sday).sort()[0]);
+    const pays = payRows(all, rev), srcs = by(o => srcN(o.src) || 'Не указано'), gifts = (() => { const r = {}; all.forEach(o => { const g = o.gid ? prod(o.gid).n : o.gift || 'Не указан'; r[g] = (r[g] || 0) + 1; }); return Object.entries(r).map(([l, v]) => ({ l: esc(l), v, f: v => `${v}\u00a0шт`, s: pc(n ? v / n * 100 : 0) })).sort((a, b) => b.v - a.v); })(), first = memo('fs', () => ORD().filter(isSale).map(sday).sort()[0]);
     const pfOk = o => { const P = pinfo(o); return S.pf === 'all' || (S.pf === 'wait' ? owe(o) > 0 : S.pf === 'inst' ? P.m === 'Рассрочка' : P.mode === S.pf && P.m !== 'Рассрочка'); };
     const f = o => pfOk(o) && (!q || [o.n, o.ph, o.city, o.adr, String(o.no)].some(x => String(x || '').toLowerCase().includes(q)));
     const list = all.filter(f), lim = S.allS ? list.length : 24;
@@ -479,7 +483,7 @@ const VIEWS = {
       <div class="card"><div class="ch"><div><h3>Предоплаты и остатки</h3><div class="sub">${P.ll} · ${n} ${plw(n, 'клиент', 'клиента', 'клиентов')}</div></div></div>${payBox(all)}</div>
       <div class="stk"><div class="card"><div class="ch"><div><h3>Как платят клиенты</h3><div class="sub">Через какой банк или способ</div></div></div>${hbars(pays, pays[0]?.v)}</div>
       <div class="card"><div class="ch"><div><h3>Откуда клиенты</h3><div class="sub">С какого TikTok эфира или откуда ещё</div></div></div>${hbars(srcs, srcs[0]?.v)}</div>
-      <div class="card"><div class="ch"><div><h3>Какие подарки выбирают</h3><div class="sub">Сколько подарков отдать за период</div></div></div>${hbars(gifts, gifts[0]?.v)}</div>
+      <div class="card"><div class="ch"><div><h3>Какие подарки выбирают</h3><div class="sub">Сколько подарков ушло за период · ${tg(sum(all.map(giftC)))} по закупу</div></div></div>${hbars(gifts, gifts[0]?.v)}</div>
       ${mg.length < 2 ? '' : `<div class="card"><div class="ch"><div><h3>Менеджеры</h3><div class="sub">Продажи и комиссия за период</div></div></div>${mg.map(x => `<div class="li"><span class="av">${ini(x.m)}</span><div class="tx"><b>${esc(fn(x.m))}</b><span>${x.n} ${plw(x.n, 'продажа', 'продажи', 'продаж')}<br>комиссия ${tg(x.v * cmr(x.m.id))}</span></div><div class="am">${tg(x.v)}</div></div>`).join('')}</div>`}</div>
     </div>
     <div class="tools"><div class="chips">${[['all', 'Все'], ['full', 'Оплачено 100%'], ['pre', 'Предоплата'], ['cod', 'При получении'], ['inst', 'Рассрочка'], ['wait', 'Ждём доплату']].map(([k, l]) => chip(S.pf === k, 'pf', k, l)).join('')}</div><div class="sp"></div>
@@ -564,9 +568,9 @@ const VIEWS = {
       <div class="card"><div class="ch"><div><h3>Структура расходов</h3><div class="sub">Все расходы: ${tg(T.exp)}</div></div></div>${hbars(ex, ex[0]?.v)}</div>
     </div>
     <div class="grid"><div class="card"><div class="ch"><div><h3>По дням</h3><div class="sub">Каждая строка — полный расчёт прибыли дня</div></div></div>
-        <div class="scroll"><table class="tbl"><thead><tr><th>День</th><th class="r">Заказов</th><th class="r">Выручка</th><th class="r">Закуп</th><th class="r">Доставка</th><th class="r">Зарплаты и аренда</th><th class="r">Эфиры</th><th class="r">Комиссии</th><th class="r">Прочее</th><th class="r">Чистая</th></tr></thead>
-        <tbody>${T.days.slice().reverse().map(x => `<tr class="${x.k === TODAY() ? 'now' : ''}"><td style="white-space:nowrap">${dS(x.k)}, ${wd(x.k)}</td><td class="r">${x.ord}</td><td class="r">${num(x.rev)}</td><td class="r">${num(x.cogs)}</td><td class="r">${num(x.dl)}</td><td class="r">${num(x.sal + x.rent)}</td><td class="r">${num(x.ad)}</td><td class="r">${num(x.cm + x.ck)}</td><td class="r">${num(x.pk + x.ex)}</td><td class="r"><b class="${x.net >= 0 ? 'good-t' : 'bad-t'}">${num(x.net)}</b></td></tr>`).join('')}
-        ${T.days.length > 1 ? `<tr class="tot"><td>Итого</td><td class="r">${num(T.ord)}</td><td class="r">${num(T.rev)}</td><td class="r">${num(T.cogs)}</td><td class="r">${num(T.dl)}</td><td class="r">${num(T.sal + T.rent)}</td><td class="r">${num(T.ad)}</td><td class="r">${num(T.cm + T.ck)}</td><td class="r">${num(T.pk + T.ex)}</td><td class="r">${num(T.net)}</td></tr>` : ''}</tbody></table></div></div></div>
+        <div class="scroll"><table class="tbl"><thead><tr><th>День</th><th class="r">Заказов</th><th class="r">Выручка</th><th class="r">Товар и подарки</th><th class="r">Доставка</th><th class="r">Зарплаты и аренда</th><th class="r">Эфиры</th><th class="r">Комиссии</th><th class="r">Прочее</th><th class="r">Чистая</th></tr></thead>
+        <tbody>${T.days.slice().reverse().map(x => `<tr class="${x.k === TODAY() ? 'now' : ''}"><td style="white-space:nowrap">${dS(x.k)}, ${wd(x.k)}</td><td class="r">${x.ord}</td><td class="r">${num(x.rev)}</td><td class="r">${num(x.cogs + x.gf)}</td><td class="r">${num(x.dl)}</td><td class="r">${num(x.sal + x.rent)}</td><td class="r">${num(x.ad)}</td><td class="r">${num(x.cm + x.ck)}</td><td class="r">${num(x.pk + x.ex)}</td><td class="r"><b class="${x.net >= 0 ? 'good-t' : 'bad-t'}">${num(x.net)}</b></td></tr>`).join('')}
+        ${T.days.length > 1 ? `<tr class="tot"><td>Итого</td><td class="r">${num(T.ord)}</td><td class="r">${num(T.rev)}</td><td class="r">${num(T.cogs + T.gf)}</td><td class="r">${num(T.dl)}</td><td class="r">${num(T.sal + T.rent)}</td><td class="r">${num(T.ad)}</td><td class="r">${num(T.cm + T.ck)}</td><td class="r">${num(T.pk + T.ex)}</td><td class="r">${num(T.net)}</td></tr>` : ''}</tbody></table></div></div></div>
     <div class="grid"><div class="card"><div class="ch"><div><h3>Закуп и платежи</h3><div class="sub">${P.ll} · ${pay.length} ${plw(pay.length, 'операция', 'операции', 'операций')}</div></div></div>
         ${pay.slice(0, S.allPay ? 999 : 10).map(x => `<div class="li"><div class="ico ${x.c}">${ic(x.ic, 18)}</div><div class="tx"><b>${esc(x.b)}</b><span>${dS(x.d)} ${x.t || ''} · ${esc(x.s)}</span></div><div class="am">−${tg(x.v)}</div>${x.k ? `<button class="ib sm" data-act="delexp" data-arg="${x.k}" aria-label="Удалить расход">${ic('trash', 15)}</button>` : ''}</div>`).join('') || '<p class="sub">Операций нет</p>'}
         ${pay.length > 10 ? `<button class="mini" data-act="allpay" style="margin-top:10px">${S.allPay ? 'Свернуть' : `Показать все ${pay.length}`}</button>` : ''}</div></div>`;
@@ -589,14 +593,15 @@ const VIEWS = {
     </div>
     <div class="card" style="margin-bottom:14px"><div class="ch"><div><h3>Наборы посуды</h3><div class="sub">Ассортимент: из него менеджер выбирает товары в карточке клиента, а склад — в закупе</div></div><button class="mini acc" data-act="pedit">${ic('plus', 14)}Добавить набор</button></div>
       <div class="scroll"><table class="tbl"><thead><tr><th>Набор</th><th class="r">Предметов</th><th class="r">Закуп</th><th class="r">Цена</th><th class="r">Маржа</th><th></th></tr></thead><tbody>
-      ${PR().map(p => `<tr class="cl" data-act="pedit" data-arg="${p.id}"><td>${prd(p)}</td><td class="r">${p.pcs || '—'}</td><td class="r">${tg(p.b)}</td><td class="r">${tg(p.p)}</td><td class="r">${pc((p.p - p.b) / p.p * 100)}</td><td class="r">${ic('edit', 16)}</td></tr>`).join('')}</tbody></table></div></div>
+      ${SPR().map(p => `<tr class="cl" data-act="pedit" data-arg="${p.id}"><td>${prd(p)}</td><td class="r">${p.pcs || '—'}</td><td class="r">${tg(p.b)}</td><td class="r">${tg(p.p)}</td><td class="r">${pc((p.p - p.b) / p.p * 100)}</td><td class="r">${ic('edit', 16)}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card" style="margin-bottom:14px"><div class="ch"><div><h3>Подарки клиентам</h3><div class="sub">Из них менеджер выбирает подарок в карточке клиента. При продаже подарок списывается со склада, закупочная цена идёт в расходы</div></div><button class="mini acc" data-act="gedit">${ic('plus', 14)}Подарок</button></div>
+      ${GIFTS().map(g => `<div class="li cl" data-act="gedit" data-arg="${g.id}"><div class="ico info">${ic('gift', 18)}</div><div class="tx"><b>${esc(g.n)}</b><span>закуп ${tg(g.b || 0)} · на складе ${num(free(g))}\u00a0шт</span></div><div class="am">${ic('edit', 16)}</div></div>`).join('') || '<p class="sub">Добавьте подарки, которые клиент может выбрать</p>'}</div>
     <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Доставка по городам</h3><div class="sub">Подставляется в заказ при выборе города</div></div><button class="mini acc" data-act="city">${ic('plus', 14)}Город</button></div>
         <div class="cities">${s.cities.map((c, i) => `<button class="cty" data-act="city" data-arg="${i}"><span>${esc(c.n)}</span><b>${tg(c.c)}</b></button>`).join('')}</div></div>
       <div class="card"><div class="ch"><div><h3>Постоянные расходы и план</h3><div class="sub">Участвуют в расчёте чистой прибыли каждого дня</div></div><button class="mini" data-act="fixed">${ic('edit', 14)}Изменить</button></div>
         <div class="facts f2" style="margin-top:0"><div>Аренда в месяц<b>${tg(s.rent)}</b></div><div>Оклады в месяц<b>${tg(salM())}</b></div><div>Упаковка на заказ<b>${tg(s.pack)}</b></div><div>Комиссия Kaspi / банка<b>${pc(s.ck)}</b></div><div>План выручки на месяц<b>${s.plan ? big(s.plan) : 'не задан'}</b></div><div>Время эфиров<b>${esc((s.live || []).join(', ') || '—')}</b></div></div>
-        <div class="ch" style="margin:16px 0 8px"><h3>Поставщики</h3></div><p class="sub" style="margin:0">${esc(s.sups.join(' · ') || 'не указаны')}</p>
-        <div class="ch" style="margin:16px 0 8px"><h3>Подарки на выбор</h3></div><p class="sub" style="margin:0">${esc((s.gifts || []).join(' · ') || 'не указаны')} · ${NOG}</p></div>
+        <div class="ch" style="margin:16px 0 8px"><h3>Поставщики</h3></div><p class="sub" style="margin:0">${esc(s.sups.join(' · ') || 'не указаны')}</p></div>
     </div>`;
   }
 };
@@ -853,6 +858,15 @@ async function put(path, data, how = 'set') {
   catch (e) { toast(`${ic('alert', 16)}${ERR(e)}`); return false; }
 }
 const del = path => put(path, null, 'delete');
+/* Остаток склада: продажа списывает наборы и подарок; при изменении карточки — только разница */
+const outQ = o => { const r = {}; if (!o) return r; its(o).forEach(x => { if (x.it) r[x.it] = (r[x.it] || 0) + (x.q || 0); }); if (o.gid) r[o.gid] = (r[o.gid] || 0) + 1; return r; };
+async function stockMove(was, now) {
+  const a = outQ(was), b = outQ(now);
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const dq = (b[id] || 0) - (a[id] || 0); if (!dq || !D.products[id]) continue;
+    await put('products/' + id, { st: (D.products[id].st || 0) - dq }, 'update');
+  }
+}
 function listen() {
   let first = true;
   const timer = setTimeout(() => { if (S.load === 'wait') { S.load = 'slow'; render(); } }, 10000);
@@ -941,13 +955,13 @@ const mgrOpts = () => MGR().map(m => [m.id, m.n]);
 const myMgr = () => R().r === 'mgr' ? R().id : (MGR()[0] || {}).id;
 const nextNo = () => Math.max(2740, ...ORD().map(o => o.no || 0)) + 1;
 const logE = (s, w = myName()) => ({ d: TODAY(), t: hm(), s, w });
-const prOpts = () => [['', '— не знаю, уточню —'], ...PR().map(p => [p.id, `${p.n} — ${tg(p.p)} · свободно ${free(p)} шт`])];
+const prOpts = () => [['', '— не знаю, уточню —'], ...SPR().map(p => [p.id, `${p.n} — ${tg(p.p)} · свободно ${free(p)} шт`])];
 
 /* Карточка клиента: имя, телефон, откуда, товары, город, адрес, оплата */
 function orderForm(o) {
-  const items = o && its(o).length ? its(o).map(x => ({ ...x })) : [{ it: PR()[0]?.id, q: 1 }];
+  const items = o && its(o).length ? its(o).map(x => ({ ...x })) : [{ it: SPR()[0]?.id, q: 1 }];
   const city = o?.city || SET().cities[0]?.n || '', P0 = o ? pinfo(o) : { m: 'Kaspi', bank: '', term: 0, mode: 'full', pre: 0 }, pm0 = P0.m === 'Банк' && TOPB.includes(P0.bank) ? 'top' : P0.m, ch0 = pm0 === 'top' ? P0.bank : pm0;
-  const row = (x, i, n) => `<div class="irow" data-i="${i}"><select name="it${i}" aria-label="Товар">${opts(PR().map(p => [p.id, `${p.n} — ${tg(p.p)}`]), x.it)}</select><input name="q${i}" type="number" min="1" step="1" value="${x.q}" aria-label="Количество" inputmode="numeric"><span class="iq">шт</span><button type="button" class="ib sm" data-rm="${i}" aria-label="Убрать товар"${n < 2 ? ' disabled' : ''}>${ic('x', 15)}</button></div>`;
+  const row = (x, i, n) => `<div class="irow" data-i="${i}"><select name="it${i}" aria-label="Товар">${opts(SPR().map(p => [p.id, `${p.n} — ${tg(p.p)}`]), x.it)}</select><input name="q${i}" type="number" min="1" step="1" value="${x.q}" aria-label="Количество" inputmode="numeric"><span class="iq">шт</span><button type="button" class="ib sm" data-rm="${i}" aria-label="Убрать товар"${n < 2 ? ' disabled' : ''}>${ic('x', 15)}</button></div>`;
   const segOf = (nm, list, cur, lab) => `<div class="seg" role="radiogroup" aria-label="${lab}">${list.map(([v, l]) => `<label class="chip${v === cur ? ' on' : ''}" data-${nm}="${v}"><input type="radio" name="${nm}" value="${v}"${v === cur ? ' checked' : ''}>${l}</label>`).join('')}</div>`;
   const seg = `<div class="fl full"><span>Как оплатил</span>${segOf('pay', [['Наличные', 'Наличные'], ['Kaspi', 'Kaspi'], ...TOPB.map(b => [b, b]), ['Банк', 'Другой банк'], ['Рассрочка', 'Рассрочка']], ch0, 'Способ оплаты')}</div>
     <label class="fl full pbank"${pm0 === 'Банк' ? '' : ' style="display:none"'}>Какой банк<select name="bank">${opts(BANKS.filter(b => !TOPB.includes(b)), pm0 === 'Банк' && P0.bank ? P0.bank : BANKS.filter(b => !TOPB.includes(b))[0])}</select></label>
@@ -959,7 +973,7 @@ function orderForm(o) {
     { k: 'ph', l: 'Телефон', v: o?.ph || '+7 ', t: 'tel', req: 1 },
     { k: 'src', l: 'Откуда пришёл: какой TikTok эфир', t: 'select', o: o?.src && !srcOpts().includes(srcN(o.src)) ? [srcN(o.src), ...srcOpts()] : srcOpts(), v: srcN(o?.src) || srcNow(), w: 1, h2: 'Эфир подставляется по текущему времени — поменяйте, если клиент из другого' },
     { t: 'html', h: `<div class="fl full"><span>Что заказывает</span><div id="items">${items.map((x, i) => row(x, i, items.length)).join('')}</div><button type="button" class="mini" id="addit" style="justify-self:start">${ic('plus', 14)}Ещё товар</button></div>` },
-    { k: 'gift', l: 'Подарок, который выбрал клиент', t: 'select', o: [['', '— выберите подарок —'], ...(o?.gift && !giftOpts().includes(o.gift) ? [o.gift] : []), ...giftOpts()].map(x => Array.isArray(x) ? x : [x, x]), v: o?.gift || '', req: 1, w: 1 },
+    { k: 'gift', l: 'Подарок, который выбрал клиент', t: 'select', o: [['', '— выберите подарок —'], ...GIFTS().map(g => { const f = free(g) + (g.id === o?.gid ? 1 : 0); return [g.id, `${g.n} · ${f > 0 ? `на складе ${f}\u00a0шт` : 'нет на складе'}`]; }), ['none', NOG]], v: o ? (o.gid || (o.gift ? 'none' : '')) : '', req: 1, w: 1, h2: 'Подарок спишется со склада, его закупочная цена — в расходы' },
     { k: 'sum', l: 'Сумма заказа, ₸', t: 'number', v: o?.sum ?? '', h2: 'Считается по ценам, можно изменить при скидке', w: 1 },
     { k: 'city', l: 'Город', t: 'select', o: SET().cities.map(c => c.n), v: city },
     { k: 'dlc', l: 'Стоимость доставки, ₸', t: 'number', v: o ? (o.dl ?? DLV(city)) : DLV(city), h2: 'Подставляется по городу, можно изменить' },
@@ -979,16 +993,19 @@ function orderForm(o) {
     if (mode === 'pre' && !pre) { toast(`${ic('alert', 16)}Укажите предоплату`); return false; }
     if (mode === 'pre' && pre >= s) { mode = 'full'; pre = s; }
     const post = s - pre, bank = tb ? d.pay : pm === 'Банк' ? d.bank : pm === 'Рассрочка' ? d.rbank : null, term = pm === 'Рассрочка' ? +d.term : null;
-    const base = { n: d.n.trim(), ph, src: d.src, items: merged, gift: d.gift || null, sum: s, city: d.city, adr: d.adr.trim(), dl: d.dlc === '' || d.dlc == null ? DLV(d.city) : Math.max(0, Math.round(+d.dlc || 0)), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
+    const gp = d.gift && d.gift !== 'none' ? prod(d.gift) : null;
+    const base = { n: d.n.trim(), ph, src: d.src, items: merged, gift: gp ? gp.n : NOG, gid: gp ? gp.id : null, gb: gp ? (o && o.gid === gp.id && o.gb != null ? o.gb : gp.b || 0) : 0, sum: s, city: d.city, adr: d.adr.trim(), dl: d.dlc === '' || d.dlc == null ? DLV(d.city) : Math.max(0, Math.round(+d.dlc || 0)), pay: pm, bank, term, pmode: mode, pm: null, pre, post, paid: !post || !!o?.pp, note: d.note.trim() || null };
     const pl = pm === 'Банк' ? `${bank}, карта` : pm === 'Рассрочка' ? `рассрочка ${bank}, ${term} мес` : pm;
-    const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')}${d.gift && d.gift !== NOG ? ' + подарок: ' + d.gift : ''} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`}`;
+    const what = `${merged.map(x => prod(x.it).n + ' × ' + x.q).join(', ')}${gp ? ' + подарок: ' + gp.n : ''} · ${tg(s)} · ${pl} · ${mode === 'full' ? 'оплачено 100%' : mode === 'pre' ? `предоплата ${tg(pre)}, остаток ${tg(post)}` : `при получении ${tg(post)}`}`;
     if (o) {
       if (!await put('orders/' + o._k, { ...base, log: [...(o.log || []), logE('Карточка изменена', what)] }, 'update')) return false;
+      if (isSale(o)) await stockMove(o, base);
       toast(`${ic('check', 16)}Карточка «${esc(base.n)}» сохранена`); return;
     }
     const no = nextNo(), m = myMgr(), t = TODAY(), h = hm();
     const doc = { no, ...base, m, st: 5, day: t, t: h, cd: t, ct: h, sd: t, shT: h, log: [logE('Карточка клиента создана', `${d.src} · ${what}`)] };
     if (!await put('orders/' + uid('o'), doc)) return false;
+    await stockMove(null, doc);
     toast(`${ic('check', 16)}${esc(base.n)}: продажа на ${tg(s)} записана${post ? ` · доплата ${tg(post)} при получении` : ''}`);
     if (navFor().some(n => n.id === 'clients') && S.s !== 'clients') go('clients');
   }, frm => {
@@ -1010,7 +1027,7 @@ function orderForm(o) {
     };
     const price = () => { if (!touched) g('sum').value = sum(read().map(x => x.p.p * x.q)); calc(); };
     const wire = () => { $$('.irow', frm).forEach(r => { $('select', r).onchange = price; $('input', r).oninput = price; }); $$('[data-rm]', frm).forEach(b => b.onclick = () => { if ($$('.irow', frm).length > 1) { b.closest('.irow').outerHTML = ''; $$('[data-rm]', frm).forEach(x => x.disabled = $$('.irow', frm).length < 2); price(); } }); };
-    $('#addit', frm).onclick = () => { const i = Date.now() % 1e6, used = read().map(x => x.p.id), nx = PR().find(p => !used.includes(p.id)) || PR()[0]; box.insertAdjacentHTML('beforeend', row({ it: nx?.id, q: 1 }, i, 2)); $$('[data-rm]', frm).forEach(x => x.disabled = false); wire(); price(); };
+    $('#addit', frm).onclick = () => { const i = Date.now() % 1e6, used = read().map(x => x.p.id), nx = SPR().find(p => !used.includes(p.id)) || SPR()[0]; box.insertAdjacentHTML('beforeend', row({ it: nx?.id, q: 1 }, i, 2)); $$('[data-rm]', frm).forEach(x => x.disabled = false); wire(); price(); };
     g('sum').addEventListener('input', () => { touched = true; calc(); });
     g('pre').addEventListener('input', calc);
     frm.addEventListener('change', e => { if (e.target.name === 'city') g('dlc').value = DLV(e.target.value); if (['pay', 'pmode', 'bank', 'rbank', 'term'].includes(e.target.name)) { calc(); if (e.target.name === 'pmode' && md() === 'pre') setTimeout(() => g('pre').focus(), 30); } });
@@ -1116,7 +1133,7 @@ function expForm(arg) {
 function orderModal(k, re) {
   const o = ORD().find(x => x._k === k); if (!o) return closeM();
   const r = R().r, own = isO(), P = pinfo(o), ow = owe(o), sale = isSale(o);
-  const net = own && sale ? o.sum - sum(its(o).map(x => (x.b ?? prod(x.it).b) * x.q)) - (o.dl || 0) - o.sum * (cmr(o.m) + SET().ck / 100) - SET().pack : null;
+  const net = own && sale ? o.sum - sum(its(o).map(x => (x.b ?? prod(x.it).b) * x.q)) - giftC(o) - (o.dl || 0) - o.sum * (cmr(o.m) + SET().ck / 100) - SET().pack : null;
   const tel = `<a href="tel:${esc(String(o.ph || '').replace(/[^\d+]/g, ''))}">${esc(o.ph)}</a>`;
   const items = its(o).length ? `<div class="pkl big">${its(o).map(x => { const p = prod(x.it); return `<div class="it">${pi(p, 's')}<div class="nm"><b>${esc(p.n)}</b><span>${tg(p.p)} × ${x.q}</span></div><b class="qn">${tg(p.p * x.q)}</b></div>`; }).join('')}<div class="it tot"><div class="nm"><b>Итого к оплате</b><span>${qty(o)} шт</span></div><b class="qn">${tg(o.sum || 0)}</b></div></div>` : '';
   const payF = `<div>Способ оплаты<b>${esc(payL(o))}</b></div><div>Оплата<b class="${ow ? 'warn-t' : 'good-t'}">${P.m === 'Рассрочка' ? 'Банк перечислил 100%' : P.mode === 'full' ? 'Оплачено 100%' : P.mode === 'pre' ? 'Предоплата' : 'При получении'}</b></div>`
@@ -1154,6 +1171,18 @@ function staffForm(id) {
     return saveSet({ staff });
   }, null, s ? `<button type="button" class="btn danger" data-act="staffoff" data-arg="${s.id}">${ic('trash', 16)}Уволить</button>` : '');
 }
+function giftForm(id) {
+  const g = id ? prod(id) : null;
+  form(g ? g.n : 'Новый подарок', 'Подарок клиент выбирает к заказу. Склад закупает его как обычный товар — в «Закупе товара».', [
+    { k: 'n', l: 'Название подарка', v: g?.n, req: 1, w: 1, ph: 'Например: разделочная доска' },
+    { k: 'b', l: 'Цена закупа за штуку, ₸', t: 'number', v: g?.b ?? '', req: 1 },
+    ...(g ? [] : [{ k: 'st', l: 'Сколько сейчас на складе, шт', t: 'number', v: 0 }])
+  ], async d => {
+    const x = { n: d.n.trim(), b: Math.round(+d.b || 0), p: 0, gift: true, i: 'gift', art: 'ПД' };
+    if (g) return put('products/' + g.id, x, 'update');
+    return put('products/' + uid('p'), { ...x, st: Math.round(+d.st || 0), ord: 900 + GIFTS().length });
+  }, null, g ? `<button type="button" class="btn danger" data-act="prodoff" data-arg="${g.id}">${ic('trash', 16)}Убрать подарок</button>` : '');
+}
 function prodForm(id) {
   const p = id ? prod(id) : null;
   form(p ? p.n : 'Новый набор', 'Цены можно менять в любой момент: уже отправленные заказы сохраняют свою себестоимость.', [
@@ -1189,9 +1218,8 @@ function fixedForm() {
     { k: 'pack', l: 'Упаковка на один заказ, ₸', t: 'number', v: s.pack },
     { k: 'ck', l: 'Комиссия Kaspi / банка, %', t: 'number', v: s.ck, step: .01 },
     { k: 'live', l: 'Время эфиров через запятую', v: (s.live || []).join(', '), w: 1, ph: '11:00, 13:30, 19:00' },
-    { k: 'sups', l: 'Поставщики, каждый с новой строки', t: 'area', v: s.sups.join('\n'), w: 1 },
-    { k: 'gifts', l: 'Подарки на выбор клиенту, каждый с новой строки', t: 'area', v: (s.gifts || []).join('\n'), w: 1 }
-  ], d => saveSet({ rent: Math.round(+d.rent || 0), plan: Math.round(+d.plan || 0), pack: Math.round(+d.pack || 0), ck: +d.ck || 0, live: d.live.split(',').map(x => x.trim()).filter(x => /^\d{1,2}:\d{2}$/.test(x)).map(x => x.padStart(5, '0')).sort(), sups: d.sups.split('\n').map(x => x.trim()).filter(Boolean), gifts: d.gifts.split('\n').map(x => x.trim()).filter(x => x && x !== NOG) }));
+    { k: 'sups', l: 'Поставщики, каждый с новой строки', t: 'area', v: s.sups.join('\n'), w: 1 }
+  ], d => saveSet({ rent: Math.round(+d.rent || 0), plan: Math.round(+d.plan || 0), pack: Math.round(+d.pack || 0), ck: +d.ck || 0, live: d.live.split(',').map(x => x.trim()).filter(x => /^\d{1,2}:\d{2}$/.test(x)).map(x => x.padStart(5, '0')).sort(), sups: d.sups.split('\n').map(x => x.trim()).filter(Boolean) }));
 }
 function confirmBox(title, text, btn, fnc) {
   lastFocus = document.activeElement; SH = null;
@@ -1236,7 +1264,7 @@ const ACT = {
   unreq: () => ME.id && del('requests/' + ME.id),
   rejreq: id => del('requests/' + id),
   revoke: id => confirmBox('Отключить сотрудника?', 'Он больше не увидит разделы системы, пока вы снова не подтвердите доступ.', 'Отключить', () => del('access/' + id)),
-  staff: id => staffForm(id), pedit: id => prodForm(id), city: i => cityForm(i), fixed: fixedForm,
+  staff: id => staffForm(id), pedit: id => prodForm(id), gedit: id => giftForm(id), city: i => cityForm(i), fixed: fixedForm,
   staffoff: id => confirmBox('Уволить сотрудника?', 'Он пропадёт из списков и расчёта окладов. История его заказов сохранится.', 'Уволить', () => saveSet({ staff: SET().staff.map(s => s.id === id ? { ...s, off: true } : s) })),
   prodoff: id => confirmBox('Убрать набор из продажи?', 'Он пропадёт из списков заказа и склада. Отправленные заказы и отчёты сохранятся.', 'Убрать', () => put('products/' + id, { off: true }, 'update')),
   citydel: i => confirmBox('Удалить город?', 'Заказы в этот город сохранятся, но в новых заказах его не будет.', 'Удалить', () => saveSet({ cities: SET().cities.filter((_, j) => j !== +i) })),
@@ -1244,7 +1272,7 @@ const ACT = {
   demo: () => confirmBox('Удалить демо-данные?', 'Будут удалены все демонстрационные заказы, закупы, расходы, возвраты и итоги прошлых месяцев. Наборы, сотрудники, города и настройки останутся. После этого пересчитайте остатки на складе через «Возврат, списание, пересчёт». Отменить удаление нельзя.', 'Удалить демо', clearDemo),
   csv: async () => {
     const P = per(), T = tot(P.a, P.b);
-    const r = [['День', 'Заказов', 'Выручка', 'Закуп', 'Доставка', 'Зарплаты', 'Аренда', 'Эфиры', 'Комиссии', 'Упаковка и прочее', 'Чистая прибыль'], ...T.days.map(x => [x.k.split('-').reverse().join('.'), x.ord, x.rev, x.cogs, x.dl, x.sal, x.rent, x.ad, x.cm + x.ck, x.pk + x.ex, x.net])];
+    const r = [['День', 'Заказов', 'Выручка', 'Товар и подарки', 'Доставка', 'Зарплаты', 'Аренда', 'Эфиры', 'Комиссии', 'Упаковка и прочее', 'Чистая прибыль'], ...T.days.map(x => [x.k.split('-').reverse().join('.'), x.ord, x.rev, x.cogs + x.gf, x.dl, x.sal, x.rent, x.ad, x.cm + x.ck, x.pk + x.ex, x.net])];
     const txt = r.map(x => x.map(v => typeof v === 'number' ? Math.round(v) : v).join('\t')).join('\n');
     try { await navigator.clipboard.writeText(txt); toast(`${ic('check', 16)}Отчёт скопирован — вставьте в Excel или Google Таблицы`); } catch { toast('Браузер не дал скопировать — выделите таблицу вручную'); }
   }

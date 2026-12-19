@@ -563,7 +563,7 @@ const VIEWS = {
     ${chartCard()}
     <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Прибыль и убытки</h3><div class="sub">${P.ll}</div></div></div>
-        <table class="tbl"><tbody>${st.map(([l, v, c]) => `<tr class="${c}"><td>${l}</td><td class="r ${c === 'tot' ? (v >= 0 ? 'good-t' : 'bad-t') : ''}">${tg(v)}</td><td class="r sub">${T.rev ? pc(Math.abs(v) / T.rev * 100) : '—'}</td></tr>`).join('')}</tbody></table>
+        <table class="tbl pnl"><tbody>${st.map(([l, v, c]) => `<tr class="${c}"><td>${l}</td><td class="r ${c === 'tot' ? (v >= 0 ? 'good-t' : 'bad-t') : ''}">${tg(v)}</td><td class="r sub">${T.rev ? pc(Math.abs(v) / T.rev * 100) : '—'}</td></tr>`).join('')}</tbody></table>
         <p class="sub" style="margin:12px 0 0">Оклады и аренда распределяются по дням месяца, упаковка — ${tg(s.pack)} на заказ, комиссия Kaspi — ${pc(s.ck)} от выручки.</p></div>
       <div class="card"><div class="ch"><div><h3>Структура расходов</h3><div class="sub">Все расходы: ${tg(T.exp)}</div></div></div>${hbars(ex, ex[0]?.v)}</div>
     </div>
@@ -617,7 +617,7 @@ function ccard(o) {
   return `<div class="lc cc" data-act="ord" data-arg="${o._k}" tabindex="0" role="button" aria-label="Клиент ${esc(o.n)}">
     <div class="lt"><span class="sub">№${o.no} · ${sday(o) === TODAY() ? '' : dS(sday(o)) + ', '}${o.shT || o.t || ''}</span>${o.src ? `<span class="sub">${esc(srcN(o.src))}</span>` : ''}</div>
     <b class="cn">${esc(o.n)}</b>
-    <div class="meta">${ic('phone', 13)}${esc(o.ph)}</div>
+    <div class="meta tel">${ic('phone', 13)}${esc(o.ph)}</div>
     <div class="meta">${ic('pin', 13)}${esc(o.city || '')}${o.adr ? ', ' + esc(o.adr) : ''}</div>
     <div class="pkl">${its(o).map(x => { const p = prod(x.it); return `<div class="it">${pi(p, 's')}<div class="nm"><b>${esc(p.n)}</b></div><b class="qn">× ${x.q}</b></div>`; }).join('')}</div>
     ${o.gift ? `<div class="meta gift">${ic('gift', 13)}<span>Подарок: <b>${esc(o.gift)}</b></span></div>` : ''}
@@ -640,7 +640,9 @@ function bars(svg, data, opt) {
   const y = v => P.t + (H - P.t - P.b) * (1 - Math.max(0, v) / max), y0 = y(0), s = [];
   for (let i = 0; i <= max / st; i++) { const v = st * i, yy = y(v); s.push(`<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${yy}" y2="${yy}"/><text class="ax" x="${P.l - 8}" y="${yy + 4}" text-anchor="end">${yl(v)}</text>`); }
   if (opt.plan) { const yp = y(opt.plan); s.push(`<line class="plan" x1="${P.l}" x2="${W - P.r}" y1="${yp}" y2="${yp}"/><text class="pl" x="${W - P.r}" y="${yp - 6}" text-anchor="end">план дня ${yl(opt.plan)}</text>`); }
-  const step = cw < 26 ? 2 : 1;
+  const step = cw < 26 ? 2 : 1, ci = data.findIndex(m => m.cur);
+  /* Подпись дня рядом с выделенным днём не показываем — иначе подписи слипаются */
+  const showLab = i => i === ci || (i % step === 0 && !(step > 1 && ci >= 0 && Math.abs(i - ci) === 1));
   data.forEach((m, i) => {
     const cx = P.l + cw * i + cw / 2, cur = m.cur;
     const bw = Math.max(7, Math.min(cw * 0.62, 34)), x = cx - bw / 2, rx = Math.min(8, bw / 2.4);
@@ -648,7 +650,7 @@ function bars(svg, data, opt) {
     if (cur && opt.fc) g += `<rect class="ghost" x="${x}" y="${y(opt.fc)}" width="${bw}" height="${y0 - y(opt.fc)}" rx="${rx}"/>`;
     g += `<rect class="rev bar" style="--i:${i}" x="${x}" y="${y(m.rev)}" width="${bw}" height="${y0 - y(m.rev)}" rx="${rx}"/>`;
     g += `<rect class="prof bar" style="--i:${i}" x="${x}" y="${y(m.net)}" width="${bw}" height="${y0 - y(m.net)}" rx="${rx}"/>`;
-    if (i % step === 0 || cur) g += `<text class="ax" x="${cx}" y="${H - (opt.two ? 18 : 6)}" text-anchor="middle"${cur ? ' style="fill:var(--ink);font-weight:600"' : ''}>${m.lab}</text>${opt.two ? `<text class="ax" x="${cx}" y="${H - 4}" text-anchor="middle">${m.lab2}</text>` : ''}`;
+    if (showLab(i)) g += `<text class="ax" x="${cx}" y="${H - (opt.two ? 18 : 6)}" text-anchor="middle"${cur ? ' style="fill:var(--ink);font-weight:600"' : ''}>${m.lab}</text>${opt.two ? `<text class="ax" x="${cx}" y="${H - 4}" text-anchor="middle">${m.lab2}</text>` : ''}`;
     g += `<rect class="hit" data-i="${i}" x="${P.l + cw * i}" y="${P.t}" width="${cw}" height="${H - P.t - P.b}"/>`;
     s.push(`<g class="col" data-i="${i}">${g}</g>`);
   });
@@ -753,6 +755,14 @@ function refreshNav() {
 /* ===== Рендер ===== */
 const view = $('#view');
 let shellKey = '';
+/* Плитки в одном ряду: подписи одной высоты, чтобы большие цифры стояли на одной линии */
+function eqKpi() {
+  $$('#view .kpi:not(.hero) > .l').forEach(l => l.style.minHeight = '');
+  const rows = new Map();
+  $$('#view .kpi:not(.hero) > .l').forEach(l => { const k = l.closest('.kpi'), y = Math.round(k.getBoundingClientRect().top); if (!k.offsetWidth) return; (rows.get(y) || rows.set(y, []).get(y)).push(l); });
+  rows.forEach(ls => { if (ls.length < 2) return; const h = Math.max(...ls.map(l => l.getBoundingClientRect().height)); ls.forEach(l => l.style.minHeight = h + 'px'); });
+}
+let eqT; addEventListener('resize', () => { clearTimeout(eqT); eqT = setTimeout(eqKpi, 120); });
 function render(still = true) {
   const r = R();
   const key = r.r + (r.id || '') + (r.as ? 'as' : '') + (ME.name || '') + (G() ? 'g' : '');
@@ -768,6 +778,7 @@ function render(still = true) {
   });
   countUp(view);
   $$('.k5', view).forEach(g => { const a = $$(':scope > .kpi:not(.hero)', g); a.forEach(x => x.classList.remove('span')); if (a.length % 2) a[a.length - 1].classList.add('span'); });
+  eqKpi();
   /* На телефоне таблицы становятся карточками: каждой ячейке — подпись из заголовка */
   $$('table.tbl', view).forEach(t => { const L = $$('thead th', t).map(h => h.textContent.trim()); if (!L.length) return; t.classList.add('mt'); $$('tbody tr', t).forEach(r => $$('td', r).forEach((d, i) => { if (L[i]) d.dataset.l = L[i]; })); });
   refreshNav();
@@ -1312,9 +1323,10 @@ const TB = {};                       // что поменяла демонстр
 const CANCEL = new Error('tour-cancel');
 const tw = ms => new Promise((res, rej) => { const k = TV.tok; setTimeout(() => (k === TV.tok && TV.on ? res() : rej(CANCEL)), TV.fast ? 0 : ms); });
 const need = async (f, ms = 3000) => { for (let t = 0; t < ms; t += 80) { const v = f(); if (v) return v; await tw(80); } return null; };
-const H3 = t => { const h = $$('#view h3').find(x => x.textContent.trim().startsWith(t)); return h && h.closest('.card'); };
+const NT = s => (s || '').replace(/\u00a0/g, ' ').trim();
+const H3 = t => { const h = $$('#view h3').find(x => NT(x.textContent).startsWith(t)); return h && h.closest('.card'); };
 const KP = i => $$('#view .k5 > *')[i];
-const LC = t => $$('#view .lc').find(x => x.textContent.includes(t));
+const LC = t => $$('#view .lc').find(x => NT(x.textContent).includes(t));
 const DLG = () => $('#modal .dlg');
 const isPh = () => innerWidth <= 720;
 function tbRestore() {
@@ -1556,7 +1568,7 @@ const TOURS = {
       { sec: 'dash', ch: ch + ' · Обзор', role: 'owner', go: 'dash', per: 'yest', el: () => $('#view .lead .ph'), t: 'Сколько заработали чистыми', x: 'Самая важная цифра — сверху: сколько бизнес заработал <b>чистыми</b> за выбранный период. Это деньги, которые остались после закупа товара, доставки, комиссий, рекламы эфиров, зарплат и аренды.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => $('#view .pbar'), t: 'Выбор периода', x: 'Период выбирается в одном месте: сегодня, вчера, 7, 14 или 30 дней, этот или прошлый месяц, любой месяц — или свои даты. Все цифры на странице сразу пересчитываются.',
         do: async () => { const sel = $('#view .psel select'); if (sel && sel.offsetParent) { for (const v of ['7', 'today', 'yest']) { const s2 = $('#view .psel select'); await point(s2); s2.value = v; s2.dispatchEvent(new Event('change', { bubbles: true })); await tw(900); } return; }
-          const c = l => () => $$('#view .pbar .chip').find(b => b.textContent.trim() === l); await tap(c('7 дней')); await tw(900); await tap(c('Сегодня')); await tw(900); await tap(c('Вчера')); } },
+          const c = l => () => $$('#view .pbar .chip').find(b => NT(b.textContent) === l); await tap(c('7 дней')); await tw(900); await tap(c('Сегодня')); await tw(900); await tap(c('Вчера')); } },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => KP(0), t: 'Как считается чистая прибыль', x: 'Выручка с продаж <b>минус</b> закуп проданного товара, доставка, комиссии менеджеров и Kaspi, упаковка, реклама эфиров и прочие расходы. Зарплаты и аренда делятся по дням месяца. Справа — сравнение с прошлым таким же периодом.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => [KP(1), KP(2)], t: 'Выручка и расходы', x: 'Выручка — сумма всех карточек клиентов, которые заполнили менеджеры. Расходы — всё, что ушло: отдельно закуп проданного товара и отдельно прочие расходы.' },
       { sec: 'dash', ch: ch + ' · Обзор', el: () => [KP(3), KP(4)], t: 'Продажи и закуп', x: 'Сколько продаж за период и на сколько штук товара. Рядом — сколько склад закупил товара и сколько потратил на мелочи.' },
@@ -1623,6 +1635,15 @@ document.addEventListener('keydown', e => {
   if (k) { e.preventDefault(); e.stopImmediatePropagation(); k(); }
 }, true);
 addEventListener('hashchange', route);
+/* Типографика на телефоне: короткие хвосты не остаются одни на строке.
+   «30 см», «50 шт», «× 12», «№ 5», « · » и короткие предлоги склеиваются неразрывным пробелом */
+const TIDY = [[/(\d) (см|мм|л|мл|кг|г|шт|мес|дн|ч|мин|%)(?=$|[\s,.;:)»])/g, '$1\u00a0$2'], [/ × (\d)/g, '\u00a0×\u00a0$1'], [/№ (\d)/g, '№\u00a0$1'], [/ · /g, '\u00a0· '], [/«([^»\s-]{1,20})-([^»\s-]{1,20})»/g, '«$1\u2011$2»'], [/(^|[\s(«])(в|и|с|к|о|у|а|на|по|за|из|от|до|не|за|при|без|для) /gi, '$1$2\u00a0']];
+function tidy(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const p = n.parentElement; if (!p || p.closest('script, style, textarea, input, option')) continue;
+    let t = n.textContent; if (t.length < 3) continue; for (const [re, rp] of TIDY) t = t.replace(re, rp); if (t !== n.textContent) n.textContent = t; }
+}
+new MutationObserver(ms => { for (const m of ms) for (const x of m.addedNodes) if (x.nodeType === 1) tidy(x); else if (x.nodeType === 3 && x.parentElement) tidy(x.parentElement); }).observe(document.body, { childList: true, subtree: true });
 render();
 boot();
 }

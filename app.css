@@ -682,3 +682,21 @@ html[data-role="owner"] :is([data-act="new"],[data-act="edit"],[data-act="pp"],[
 .lc .meta.gift svg{flex:none;margin-top:2px;color:var(--acc-t)}
 .lc .meta.gift>span{flex:1;line-height:1.4}
 .lc .meta.gift b{font-weight:600}
+/* Невидимые радиокнопки внутри кнопок-выборов не выходят за их край */
+.seg .chip input{inset:0;width:100%;height:100%;margin:0}
+/* Телефон клиента не разрывается на две строки */
+a[href^="tel:"],.lc .meta.tel{white-space:nowrap}
+/* Цифры в соседних плитках на одной высоте: подпись → цифра → пояснение сверху вниз */
+.kpi .v{margin-top:6px}
+/* Прибыль и убытки на телефоне: названия статей шире, цифры компактнее */
+@media(max-width:640px){
+  .tbl.pnl td{padding:10px 6px}
+  .tbl.pnl td:first-child{padding-left:0}
+  .tbl.pnl tr.ind td:first-child{padding-left:12px}
+  .tbl.pnl td.sub{font-size:12px;padding-right:0}
+}
+/* Журнал склада на телефоне: подпись под записью идёт на всю ширину, под суммой тоже */
+@media(max-width:720px){
+  .li.jr{grid-template-areas:"i t a" "i s s" "i . d"}
+  .li.jr .ico{align-self:start;margin-top:2px}
+}

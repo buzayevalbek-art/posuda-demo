@@ -116,14 +116,16 @@ const WEXP = 'Склад: мелочи';
 const SVC = ['Курьер по городу', 'Транспортная компания', 'Казпочта', 'Самовывоз'];
 /* Статьи расходов. pnl: попадает в прибыль дня. Аренда, зарплата и упаковка уже распределены по дням — платёж идёт в выплаты. */
 const CATS = [
-  ['Продвижение эфиров', 1], ['Таргет', 1], ['Продукты', 1], ['Расходники', 1], ['Рабочие телефоны', 1], ['Бензин и транспорт', 1], ['Прочее', 1],
+  ['Продвижение эфиров', 1], ['Таргет', 1], ['Продукты', 1], ['Расходники', 1], ['Рабочие телефоны', 1], ['Коммунальные услуги', 1], ['Вакансии', 1], ['Бензин и транспорт', 1], ['Прочее', 1],
   [WEXP, 1], ['Зарплата', 0], ['Аванс', 0], ['Аренда', 0], ['Упаковка: коробки, плёнка', 0]
 ];
 const PNL = Object.fromEntries([...CATS, ['Связь и сервисы', 1], ['Премии', 1], ['Ремонт и хозтовары', 1], ['Зарплата и аванс', 0]]);
 /* Раздел администратора: его статьи расходов */
-const ADMC = [['Зарплата', 'user', 'кому и сколько'], ['Аванс', 'user', 'выдали вперёд'], ['Аренда', 'lock', 'склад, офис, студия'], ['Продвижение эфиров', 'live', 'TikTok эфиры'], ['Таргет', 'bell', 'реклама в соцсетях'], ['Продукты', 'cart', 'для команды'], ['Расходники', 'box', 'скотч, пакеты, коробки'], ['Рабочие телефоны', 'phone', 'связь, телефоны']];
+const ADMC = [['Зарплата', 'user', 'оклад и бонусы'], ['Аванс', 'user', 'выдали вперёд'], ['Аренда', 'lock', 'склад, офис, студия'], ['Коммунальные услуги', 'note', 'свет, вода, интернет'], ['Продвижение эфиров', 'live', 'TikTok эфиры'], ['Таргет', 'bell', 'реклама в соцсетях'], ['Вакансии', 'users', 'поиск сотрудников'], ['Продукты', 'cart', 'для команды'], ['Расходники', 'box', 'скотч, пакеты, коробки'], ['Рабочие телефоны', 'phone', 'связь, телефоны']];
 const ADMN = ADMC.map(x => x[0]);
-const ROLES = { adm: 'Администратор', mgr: 'Менеджер', team: 'Общий аккаунт', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
+/* Как статья называется на экране: зарплата записывается вместе с бонусом */
+const ACL = c => c === 'Зарплата' ? 'Зарплата и бонусы' : c;
+const ROLES = { adm: 'Администратор', am: 'Админ и менеджер', mgr: 'Менеджер', team: 'Общий аккаунт', wh: 'Склад', host: 'Ведущая эфиров', other: 'Другое' };
 const DEF = { staff: [], cities: [], rent: 0, ck: 0.95, pack: 600, plan: 0, sups: [], live: [] };
 const NOG = 'Без подарка';
 
@@ -143,14 +145,16 @@ const STAFF = () => SET().staff.filter(s => !s.off);
 const who = id => SET().staff.find(s => s.id === id) || { id, n: '—', role: '' };
 const fn = s => (s.n || '—').split(' ')[0];
 const ini = s => (s.n || '?').split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase();
-const MGR = () => STAFF().filter(s => s.role === 'mgr');
+const MGR = () => STAFF().filter(s => s.role === 'mgr' || s.role === 'am');
 const WHS = () => STAFF().filter(s => s.role === 'wh' || s.role === 'adm');
 const WH1 = () => STAFF().find(s => s.role === 'wh');
 const ADM1 = () => STAFF().find(s => s.role === 'adm');
+/* Админ и менеджер в одном лице: продаёт как менеджер и ведёт расходы и зарплату */
+const AM1 = () => STAFF().find(s => s.role === 'am');
 /* Общий аккаунт менеджеров: в каждой карточке клиента менеджер выбирает своё имя */
 const TEAM = () => STAFF().find(s => s.role === 'team');
 const MG1 = () => TEAM() || MGR()[0];
-const rOf = (s, as) => ({ r: ['host', 'other', 'team'].includes(s.role) ? 'mgr' : s.role, id: s.id, ...(s.role === 'team' ? { team: 1 } : {}), ...(as ? { as: true } : {}) });
+const rOf = (s, as) => ({ r: ['host', 'other', 'team', 'am'].includes(s.role) ? 'mgr' : s.role, id: s.id, ...(s.role === 'team' ? { team: 1 } : {}), ...(s.role === 'am' ? { adm: 1 } : {}), ...(as ? { as: true } : {}) });
 const isTeam = () => !!R().team;
 const isWh = () => R().r === 'wh' || R().r === 'adm';
 /* Доставка по Алматы: везут ребята со склада, каждый отмечает себя */
@@ -290,7 +294,7 @@ function idx() {
     }
     for (const p of ent('purchases')) if (p.d) { const x = g(p.d); x.pu += pv(p); x.inq[p.it] = (x.inq[p.it] || 0) + (p.q || 0); }
     for (const a of ent('adjust')) if (a.d && a.it) { const x = g(a.d); x.adq[a.it] = (x.adq[a.it] || 0) + (a.q || 0); }
-    for (const e of ent('expenses')) if (PNL[e.c]) { const x = g(e.d); if (e.c === 'Продвижение эфиров' || e.c === 'Таргет') x.ad += e.v; else x.ex += e.v; }
+    for (const e of ent('expenses')) if (PNL[e.c]) { const x = g(e.d); if (e.c === 'Продвижение эфиров' || e.c === 'Таргет') x.ad += e.v; else x.ex += e.v; } else if (e.bn) g(e.d).ex += e.bn;
     return days;
   });
 }
@@ -591,18 +595,18 @@ const VIEWS = {
   adm() {
     const P = per(), byd = (a, b) => (b.d + (b.t || '')) > (a.d + (a.t || '')) ? 1 : -1;
     const ex = ent('expenses').filter(e => ADMN.includes(e.c) && e.d >= P.a && e.d <= P.b).sort(byd), all = sum(ex.map(e => e.v || 0));
-    const cv = c => sum(ex.filter(e => e.c === c).map(e => e.v || 0)), pn = sum(ex.filter(e => PNL[e.c]).map(e => e.v || 0)), t = TODAY();
-    const kp = kpi('Все расходы', -all, 'big', `${ex.length} ${plw(ex.length, 'запись', 'записи', 'записей')}`, 'hero') + kpi('Зарплата и аванс', -(cv('Зарплата') + cv('Аванс')), 'big', 'выплаты команде') + kpi('Эфиры и таргет', -(cv('Продвижение эфиров') + cv('Таргет')), 'big', 'реклама') + kpi('Остальное', -(all - cv('Зарплата') - cv('Аванс') - cv('Продвижение эфиров') - cv('Таргет')), 'big', 'аренда, продукты, расходники, телефоны');
-    return lead(`${P.l}: расходы ${big(-all)}`, 'Записывайте каждый расход по статье: зарплата, аванс, аренда, эфиры, таргет, продукты, расходники, телефоны. Владелец видит всё сразу в финансах.',
+    const cv = c => sum(ex.filter(e => e.c === c).map(e => e.v || 0)), bn = sum(ex.map(e => e.bn || 0)), pn = sum(ex.filter(e => PNL[e.c]).map(e => e.v || 0)) + bn, t = TODAY();
+    const kp = kpi('Все расходы', -all, 'big', `${ex.length} ${plw(ex.length, 'запись', 'записи', 'записей')}`, 'hero') + kpi('Зарплата, бонусы, аванс', -(cv('Зарплата') + cv('Аванс')), 'big', bn ? `в т.ч. бонусы ${tg(bn)}` : 'выплаты команде') + kpi('Эфиры и таргет', -(cv('Продвижение эфиров') + cv('Таргет')), 'big', 'реклама') + kpi('Остальное', -(all - cv('Зарплата') - cv('Аванс') - cv('Продвижение эфиров') - cv('Таргет')), 'big', 'аренда, коммуналка, вакансии и др.');
+    return lead(`${P.l}: расходы ${big(-all)}`, 'Записывайте каждый расход по статье: зарплата и бонусы, аванс, аренда, коммуналка, эфиры, таргет, вакансии, продукты, расходники, телефоны. Владелец видит всё сразу в финансах.',
       `<button class="btn dsk" data-act="aexp">${ic('plus', 16)}Новый расход</button>`, '', perChips(1)) + `
-    <div class="dms acat">${ADMC.map(([c, i, d]) => `<button class="dm1" data-act="aexp" data-arg="${esc(c)}"><span class="ico">${ic(i, 20)}</span><span><b>${esc(c)}</b><small>${cv(c) ? tg(cv(c)) : d}</small></span>${ic('plus', 16)}</button>`).join('')}</div>
+    <div class="dms acat">${ADMC.map(([c, i, d]) => `<button class="dm1" data-act="aexp" data-arg="${esc(c)}"><span class="ico">${ic(i, 20)}</span><span><b>${esc(ACL(c))}</b><small>${cv(c) ? tg(cv(c)) : d}</small></span>${ic('plus', 16)}</button>`).join('')}</div>
     <div class="grid k5 wk">${kp}</div>
     <div class="grid g11 gtop">
       <div class="card"><div class="ch"><div><h3>Журнал расходов</h3><div class="sub">${P.ll} · ${ex.length} ${plw(ex.length, 'запись', 'записи', 'записей')}${pn !== all ? ` · в прибыль дня ${tg(pn)}` : ''}</div></div></div>
-        ${ex.slice(0, S.allMv ? ex.length : 15).map(e => `<div class="li jr"><div class="ico ${PNL[e.c] ? 'warn' : 'good'}">${ic((ADMC.find(x => x[0] === e.c) || [])[1] || 'wallet', 18)}</div><b class="jt">${esc(e.n || e.c)}</b><div class="am bad-t">${tg(-(e.v || 0))}</div><span class="js">${e.d === t ? 'сегодня' : dS(e.d)} ${e.t || ''} · ${esc(e.c)}${e.to && e.to !== 'all' ? ' · ' + esc(who(e.to).n) : ''}${e.by ? ' · записал(а) ' + esc(fn(who(e.by))) : ''}</span>${e.by === R().id && e.d === t ? `<button class="ib sm" data-act="delexp" data-arg="${e._k}" aria-label="Удалить запись">${ic('trash', 15)}</button>` : ''}</div>`).join('') || empty('За период расходов нет', 'Нажмите на статью выше, чтобы записать расход', 'wallet')}
+        ${ex.slice(0, S.allMv ? ex.length : 15).map(e => `<div class="li jr"><div class="ico ${PNL[e.c] ? 'warn' : 'good'}">${ic((ADMC.find(x => x[0] === e.c) || [])[1] || 'wallet', 18)}</div><b class="jt">${esc(e.n || e.c)}</b><div class="am bad-t">${tg(-(e.v || 0))}</div><span class="js">${e.d === t ? 'сегодня' : dS(e.d)} ${e.t || ''} · ${esc(ACL(e.c))}${e.bn ? ' · бонус ' + tg(e.bn) : ''}${e.to && e.to !== 'all' ? ' · ' + esc(who(e.to).n) : ''}${e.by ? ' · записал(а) ' + esc(fn(who(e.by))) : ''}</span>${e.by === R().id && e.d === t ? `<button class="ib sm" data-act="delexp" data-arg="${e._k}" aria-label="Удалить запись">${ic('trash', 15)}</button>` : ''}</div>`).join('') || empty('За период расходов нет', 'Нажмите на статью выше, чтобы записать расход', 'wallet')}
         ${ex.length > 15 ? `<button class="mini" data-act="allmv" style="margin-top:10px">${S.allMv ? 'Свернуть' : `Показать все ${ex.length}`}</button>` : ''}</div>
       <div class="card"><div class="ch"><div><h3>По статьям</h3><div class="sub">${P.ll} · куда ушли деньги</div></div></div>
-        ${ADMC.map(([c, i]) => ({ c, i, v: cv(c), n: ex.filter(e => e.c === c).length })).sort((a, b) => b.v - a.v).map(x => `<div class="li"><div class="ico ${PNL[x.c] ? 'warn' : 'good'}">${ic(x.i, 18)}</div><div class="tx"><b>${esc(x.c)}</b><span>${x.n ? `${x.n} ${plw(x.n, 'запись', 'записи', 'записей')} · ${pc(all ? x.v / all * 100 : 0)}` : 'нет расходов'}</span></div><div class="am">${tg(-x.v)}</div></div>`).join('')}</div>
+        ${ADMC.map(([c, i]) => ({ c, i, v: cv(c), n: ex.filter(e => e.c === c).length })).sort((a, b) => b.v - a.v).map(x => `<div class="li"><div class="ico ${PNL[x.c] ? 'warn' : 'good'}">${ic(x.i, 18)}</div><div class="tx"><b>${esc(ACL(x.c))}</b><span>${x.n ? `${x.n} ${plw(x.n, 'запись', 'записи', 'записей')} · ${pc(all ? x.v / all * 100 : 0)}` : 'нет расходов'}</span></div><div class="am">${tg(-x.v)}</div></div>`).join('')}</div>
     </div>`;
   },
 
@@ -838,7 +842,7 @@ const NAV = [
   { id: 'money', t: 'Финансы', i: 'wallet', r: ['owner'] },
   { id: 'settings', t: 'Настройки', s: 'Опции', i: 'cog', r: ['owner'] }
 ];
-const navFor = all => NAV.filter(n => n.r.includes(R().r) && (all || !(n.hide || []).includes(R().r)));
+const navFor = all => NAV.filter(n => (n.r.includes(R().r) || (R().adm && n.id === 'adm')) && (all || !(n.hide || []).includes(R().r)));
 const home = () => ({ owner: 'dash', mgr: 'clients', wh: 'stock', adm: 'stock' }[R().r] || navFor(1)[0]?.id || 'dash');
 const brand = `<a class="brand" href="#"><span class="logo">${ic('pot', 20)}</span><span>Посуда · учёт<small>Эфиры, склад, финансы</small></span></a>`;
 function shell() {
@@ -853,7 +857,7 @@ function shell() {
     ${r.r === 'none' ? '' : `<button class="me" data-act="menu" aria-haspopup="true" aria-label="Профиль"><span class="av">${r.r === 'owner' ? 'ВЛ' : ini(who_)}</span><span class="mt"><b>${esc(r.r === 'owner' ? 'Владелец' : fn(who_))}</b><small>${r.r === 'owner' ? 'все разделы' : ROLES[who_.role] || ''}</small></span></button>`}`;
   const q = $('#q');
   if (q) q.addEventListener('keydown', e => { if (e.key === 'Enter') { S.oq = e.target.value; e.target.value = ''; S.pf = 'all'; S.cf = 'all'; if (R().r === 'owner') S.per = '30'; go(R().r === 'mgr' ? 'clients' : 'sales'); render(); } });
-  $('#bar').innerHTML = G() ? `<div class="asbar demo">${ic('eye', 16)}<span><b>Демо</b> · вы вошли как ${r.r === 'owner' ? 'владелец' : esc(fn(who(r.id))) + ', ' + esc(ROLES[who(r.id).role] || '').toLowerCase()}. Изменения видны только вам.</span><span class="sp"></span><div class="chips">${[['', 'Владелец'], [MG1()?.id, 'Менеджер'], [ADM1()?.id, 'Админ'], [WH1()?.id, 'Склад']].filter(x => x[0] !== undefined).map(([id, t]) => `<button class="chip${(S.as || '') === id ? ' on' : ''}" data-act="as" data-arg="${id}">${t}</button>`).join('')}</div><button class="mini" data-act="guest" data-arg="">Выйти</button></div>` : r.as ? `<div class="asbar">${ic('eye', 16)}<span>Вы смотрите систему глазами: <b>${esc(who(r.id).n)}</b>, ${esc(ROLES[who(r.id).role] || '').toLowerCase()}</span><button class="mini" data-act="as" data-arg="">Вернуться к владельцу</button></div>` : '';
+  $('#bar').innerHTML = G() ? `<div class="asbar demo">${ic('eye', 16)}<span><b>Демо</b> · вы вошли как ${r.r === 'owner' ? 'владелец' : esc(fn(who(r.id))) + ', ' + esc(ROLES[who(r.id).role] || '').toLowerCase()}. Изменения видны только вам.</span><span class="sp"></span><div class="chips">${[['', 'Владелец'], [MG1()?.id, 'Менеджер'], [AM1()?.id, 'Админ + продажи'], [ADM1()?.id, 'Админ'], [WH1()?.id, 'Склад']].filter(x => x[0] !== undefined).map(([id, t]) => `<button class="chip${(S.as || '') === id ? ' on' : ''}" data-act="as" data-arg="${id}">${t}</button>`).join('')}</div><button class="mini" data-act="guest" data-arg="">Выйти</button></div>` : r.as ? `<div class="asbar">${ic('eye', 16)}<span>Вы смотрите систему глазами: <b>${esc(who(r.id).n)}</b>, ${esc(ROLES[who(r.id).role] || '').toLowerCase()}</span><button class="mini" data-act="as" data-arg="">Вернуться к владельцу</button></div>` : '';
   tick();
 }
 function tick() { const c = $('#clock'); if (c) { const t = new Date(); c.textContent = `${dL(TODAY())}, ${WDL[(t.getDay() + 6) % 7]} · ${hm()}`; } }
@@ -1275,9 +1279,10 @@ function wexpForm() {
 /* Администратор: новый расход по статье */
 function aexpForm(c0) {
   const c = ADMN.includes(c0) ? c0 : ADMN[0], pay = x => x === 'Зарплата' || x === 'Аванс';
-  form('Новый расход', 'Выберите статью, сумму и дату. Расход сразу увидит владелец. Зарплата, аванс и аренда сохраняются как выплаты — оклады уже распределены по дням в прибыли.', [
-    { t: 'html', h: `<div class="fl full"><span>Статья</span><div class="seg acs" role="radiogroup" aria-label="Статья">${ADMN.map(x => `<label class="chip${x === c ? ' on' : ''}" data-ac="${esc(x)}"><input type="radio" name="c" value="${esc(x)}"${x === c ? ' checked' : ''}>${esc(x)}</label>`).join('')}</div></div>` },
+  form('Новый расход', 'Выберите статью, сумму и дату. Расход сразу увидит владелец. Зарплата, аванс и аренда сохраняются как выплаты — оклады уже распределены по дням в прибыли, а бонус идёт в прибыль дня.', [
+    { t: 'html', h: `<div class="fl full"><span>Статья</span><div class="seg acs" role="radiogroup" aria-label="Статья">${ADMN.map(x => `<label class="chip${x === c ? ' on' : ''}" data-ac="${esc(x)}"><input type="radio" name="c" value="${esc(x)}"${x === c ? ' checked' : ''}>${esc(ACL(x))}</label>`).join('')}</div></div>` },
     { k: 'v', l: 'Сумма, ₸', t: 'number', v: '', req: 1, min: 1 },
+    { k: 'bn', l: 'Из них бонус, ₸', t: 'number', v: '', min: 0, ph: '0' },
     { k: 'd', l: 'Дата', t: 'date', v: TODAY() },
     { k: 'to', l: 'Кому', t: 'select', o: [['', '— выберите сотрудника —'], ['all', 'Всей команде'], ...STAFF().map(s => [s.id, `${s.n} · ${(ROLES[s.role] || '').toLowerCase()}`])], w: 1 },
     { k: 'n', l: 'Комментарий', ph: 'Например: таргет на вечерний эфир', w: 1 }
@@ -1285,12 +1290,13 @@ function aexpForm(c0) {
     const v = Math.round(+d.v || 0); if (!v) { toast(`${ic('alert', 16)}Укажите сумму`); return false; }
     const cc = ADMN.includes(d.c) ? d.c : c, to = pay(cc) ? d.to : '';
     if (pay(cc) && !to) { toast(`${ic('alert', 16)}Выберите, кому выплатили`); return false; }
+    const bn = cc === 'Зарплата' ? Math.round(+d.bn || 0) : 0; if (bn > v) { toast(`${ic('alert', 16)}Бонус больше всей суммы`); return false; }
     const e = { d: d.d || TODAY(), t: hm(), c: cc, n: String(d.n || '').trim() || (to && to !== 'all' ? `${cc}: ${who(to).n}` : cc), v, by: R().id || null };
-    if (to) e.to = to;
+    if (to) e.to = to; if (bn) e.bn = bn;
     if (!await put('expenses/' + uid('e'), e)) return false;
-    toast(`${ic('check', 16)}${esc(cc)}: ${tg(v)} записано`);
+    toast(`${ic('check', 16)}${esc(ACL(cc))}: ${tg(v)}${bn ? ` (бонус ${tg(bn)})` : ''} записано`);
   }, frm => {
-    const sync = () => { const cc = ($('[name="c"]:checked', frm) || {}).value || c; $$('[data-ac]', frm).forEach(l => l.classList.toggle('on', l.dataset.ac === cc)); $('[name="to"]', frm).closest('.fl').style.display = pay(cc) ? '' : 'none'; };
+    const sync = () => { const cc = ($('[name="c"]:checked', frm) || {}).value || c; $$('[data-ac]', frm).forEach(l => l.classList.toggle('on', l.dataset.ac === cc)); $('[name="to"]', frm).closest('.fl').style.display = pay(cc) ? '' : 'none'; $('[name="bn"]', frm).closest('.fl').style.display = cc === 'Зарплата' ? '' : 'none'; };
     frm.addEventListener('change', e => { if (e.target.name === 'c') { sync(); $('[name="v"]', frm).focus(); } }); sync();
   });
 }
@@ -1471,7 +1477,7 @@ function menu(btn) {
   if (!m.hidden) { m.hidden = true; return; }
   const b = btn.getBoundingClientRect();
   m.innerHTML = ME.owner || G()
-    ? `<div class="mh">Смотреть систему глазами сотрудника</div><button data-act="as" data-arg="" class="${!r.as ? 'on' : ''}">${ic('user', 16)}Владелец — все разделы</button>${STAFF().filter(s => ['team', 'mgr', 'wh', 'adm'].includes(s.role)).map(s => `<button data-act="as" data-arg="${s.id}" class="${S.as === s.id ? 'on' : ''}"><span class="avs">${ini(s)}</span>${esc(s.n)} · ${ROLES[s.role].toLowerCase()}</button>`).join('')}<div class="mh">Так вы проверите, что увидит каждый, не выходя из своего аккаунта.</div>`
+    ? `<div class="mh">Смотреть систему глазами сотрудника</div><button data-act="as" data-arg="" class="${!r.as ? 'on' : ''}">${ic('user', 16)}Владелец — все разделы</button>${STAFF().filter(s => ['team', 'am', 'mgr', 'wh', 'adm'].includes(s.role)).map(s => `<button data-act="as" data-arg="${s.id}" class="${S.as === s.id ? 'on' : ''}"><span class="avs">${ini(s)}</span>${esc(s.n)} · ${ROLES[s.role].toLowerCase()}</button>`).join('')}<div class="mh">Так вы проверите, что увидит каждый, не выходя из своего аккаунта.</div>`
     : `<div class="mh">${esc(ME.name || '')}</div><div class="mh">Вы работаете как ${esc(who(r.id).n)}. Сменить профиль может владелец в настройках.</div>`;
   m.style.top = b.bottom + 8 + 'px'; m.style.right = Math.max(8, innerWidth - b.right) + 'px';
   m.hidden = false;
@@ -1569,7 +1575,7 @@ function tbRestore() {
 }
 function setRole(r) {
   if (!(ME.owner || G())) return;
-  const id = r === 'mgr' ? MG1()?.id : r === 'wh' ? WH1()?.id : r === 'adm' ? ADM1()?.id : '';
+  const id = r === 'mgr' ? MG1()?.id : r === 'am' ? AM1()?.id : r === 'wh' ? WH1()?.id : r === 'adm' ? ADM1()?.id : '';
   if ((S.as || '') !== (id || '')) { S.as = id || ''; S.s = ''; shellKey = ''; render(false); }
 }
 async function goTo(s) {
@@ -1863,7 +1869,7 @@ const TOURS = {
         do: async () => { await tap(() => $('#view .wact [data-act="inc"]')); await pickIn('it', 1); await typeIn('nt', '4 кастрюли, казан 6 л, набор ножей, 4 крышки'); await setNum(await need(() => $('#modal [name="q"]')), 12); await setNum($('#modal [name="v"]'), 540000); const fi = await need(() => $('#modal #invf')); if (fi) { await point($('#modal .invup')); await tw(500); fakeInv(fi, prod($('#modal [name="it"]').value).n); } await tw(1200); await tap(() => $('#sbm')); } },
       { ch, live: 1, el: () => H3('Остатки на складе'), t: 'Остатки на складе', x: 'Сколько каждого набора и подарка сейчас на складе, сколько отгрузили и закупили за период и последняя цена закупа. Мало осталось — цифра жёлтая, закончилось — красная.' },
       { ch, live: 1, go: 'dlv', per: 'yest', el: () => H3('Куда отгрузили'), t: 'Отгрузки по городам', x: 'Во вкладке «Доставка» — что развезли по ' + CITY0 + ' и отправили в другие города: сколько заказов и штук в каждый город и сколько заплатили за доставку. Выше — заказы, которые ещё ждут.' },
-      { ch, live: 1, go: 'adm', per: 'today', el: () => $('#view .acat'), t: 'Расходы по статьям', x: 'Вкладка «Расходы»: зарплата, аванс, аренда, продвижение эфиров, таргет, продукты, расходники, рабочие телефоны. Нажимаете на статью — открывается запись.' },
+      { ch, live: 1, go: 'adm', per: 'today', el: () => $('#view .acat'), t: 'Расходы по статьям', x: 'Вкладка «Расходы»: зарплата и бонусы, аванс, аренда, коммунальные услуги, продвижение эфиров, таргет, вакансии, продукты, расходники, рабочие телефоны. Нажимаете на статью — открывается запись. Те же статьи ведёт и Нұрман.' },
       { ch, live: 1, el: () => DLG() || H3('Журнал расходов'), t: 'Записать расход', x: 'Например, таргет: сумма, дата и комментарий. Для зарплаты и аванса ещё выбираете, кому выплатили.',
         do: async () => { await tap(() => $('#view .acat [data-arg="Таргет"]')); await setNum(await need(() => $('#modal [name="v"]')), 25000); await typeIn('n', 'Таргет на вечерний эфир'); await tw(500); await tap(() => $('#sbm')); } },
       { ch, live: 1, el: () => H3('Журнал расходов'), t: 'Владелец видит каждую запись', x: 'Расход появился в журнале с датой, статьёй и вашим именем. Владелец видит его в «Финансах», реклама и расходы сразу попадают в чистую прибыль.' }
